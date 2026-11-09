@@ -32,7 +32,7 @@ addpath('src', 'tests');
 results = runtests('tests')
 ```
 
-The tests send a known BPSK sequence through a known multipath channel with LMS and RLS, with and without Doppler, and check that `h_hat` matches the impulse response that channel must produce.  They also check the PLL phase and delay drift, the output sizes, and the input checks.  One test replays the estimated channel with `replay` from [uwa-channels/matlab](https://github.com/uwa-channels/matlab), and it is skipped when `replay` is not on the path.  CI runs them on R2021a and on the latest MATLAB release.
+The tests send a known BPSK sequence through a known multipath channel with LMS and RLS, with and without Doppler, and check that `h_hat` matches the impulse response that channel must produce.  They also check the PLL phase and delay drift, the output sizes, the normalization of `h_hat`, and the input checks.  Two tests replay the estimated channel with `replay` from [uwa-channels/matlab](https://github.com/uwa-channels/matlab), and they are skipped when `replay` is not on the path.  CI runs them on R2021a and on the latest MATLAB release.
 
 ## Functions
 
@@ -75,6 +75,8 @@ The estimator produces two structs that are saved alongside the channel data:
 | `codename` | Short identifier for the channel |
 
 The `.mat` file contains `h_hat`, either `theta_hat` or `phi_hat` (depending on the tracking mode), `params`, `meta`, and `version`.
+
+`est` normalizes `h_hat` so that a unit-power signal in the band of the estimate, replayed through all M receivers over the full length of the channel, gives output powers that sum to M.  The response fills 1/`nsd` of the delay band, so the energy of `h_hat` over the taps and the M receivers, averaged over time, is M/`nsd`.  Each receiver keeps its power relative to the others, so a subset of receivers need not give a proportional share of M.  The [file format specification](https://uwa-channels.github.io/docs/file_specifications/) states the same rule.
 
 ## Plotting
 

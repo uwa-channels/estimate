@@ -14,6 +14,13 @@ classdef testEst < matlab.unittest.TestCase
   %                        by a*t.
   %   testOutputFormat:    sizes, and the duration constraint of the library
   %                        file format.
+  %   testNormalizesEnergy: the energy of h_hat over the taps and the M
+  %                        elements, averaged over time, is M/nsd, for
+  %                        nsd = 1 and 2.
+  %   testReplayedPower:   a unit-power signal in the band of the estimate,
+  %                        replayed through all M elements over the full
+  %                        length, gives output powers that sum to M.
+  %                        Skipped when replay is not on the path.
   %   testReplayRoundTrip: a channel estimated here and replayed with
   %                        uwa-channels/matlab reproduces the true channel's
   %                        output, early in the record and as late as it
@@ -30,7 +37,7 @@ classdef testEst < matlab.unittest.TestCase
   %
   % Other m-files required: est.m, plots.m; replay.m from uwa-channels/matlab
   %                         for testReplayRoundTrip.
-  % Subfunctions: simulate, passband, symbol_train, default_params,
+  % Subfunctions: simulate, passband, symbol_train, with_nsd, default_params,
   %               expected_response, fit_response, peak_tap, compare,
   %               fit_error, plot_round_trip, lowpass_bb, pwr
   % Toolbox required: Signal Processing Toolbox.
@@ -51,6 +58,8 @@ classdef testEst < matlab.unittest.TestCase
   %                     the pulse-shaped probe, since h_hat holds the pulse;
   %                     compare aligns continuously; the thresholds follow;
   %                     and the round trip is logged as a figure.
+  %   - Nov.  9, 2026: Added testNormalizesEnergy and testReplayedPower for
+  %                     the normalization of h_hat to energy M/nsd.
 
   properties (Constant)
     Fs = 48e3;                          % Passband sampling rate [Hz]
@@ -69,6 +78,7 @@ classdef testEst < matlab.unittest.TestCase
     doppler = struct('static', 0, 'receding', 1e-3, 'closing', -1e-3);
     drift = struct('receding', 5e-4, 'closing', -5e-4);
     tracking = struct('delay_tracking', true, 'phase_only', false);
+    nsd = struct('fullBand', 1, 'halfBand', 2);
   end
 
   methods (TestMethodSetup)
@@ -181,6 +191,51 @@ classdef testEst < matlab.unittest.TestCase
 
       testCase.verifyTrue(all(isfinite(h_hat(:))));
       testCase.verifyTrue(all(isfinite(theta_hat(:))));
+    end
+
+    function testNormalizesEnergy(testCase, nsd)
+      M = 4;
+      [data, params] = simulate(testCase, M, 0);
+      params = with_nsd(params, nsd);
+      h_hat = est(data, params);
+
+      energy = sum(abs(h_hat).^2, 'all') / size(h_hat, 3);
+      testCase.verifyEqual(energy, M / nsd, 'RelTol', 1e-10, sprintf(['The ', ...
+        'energy of h_hat is %.4f, not M/nsd = %.4f.'], energy, M / nsd));
+    end
+
+    function testReplayedPower(testCase, nsd)
+      % A unit-power signal in the band of the estimate, replayed through
+      % all M receivers over the full length of the channel, gives output
+      % powers that sum to M.
+      testCase.assumeEqual(exist('replay', 'file'), 2, ...
+        'replay.m from uwa-channels/matlab is not on the path.');
+
+      M = 4;
+      [data, params] = simulate(testCase, M, 0);
+      params = with_nsd(params, nsd);
+      [h_hat, phi_hat] = est(data, params);
+
+      channel.h_hat = h_hat;
+      channel.phi_hat = phi_hat;
+      channel.params.fs_delay = testCase.R * params.nsd;
+      channel.params.fs_time = testCase.R * params.nst;
+      channel.params.fc = testCase.fc;
+      channel.version = 1.0;
+
+      % replay needs T + L samples at fs_delay after the start.
+      fs_delay = channel.params.fs_delay;
+      T_max = size(h_hat, 3) / channel.params.fs_time * fs_delay;
+      n_sym = floor((T_max - size(h_hat, 1) - 2) / fs_delay * testCase.R);
+      x = passband(testCase, randi([0, 1], n_sym, 1) * 2 - 1);
+      x = x ./ sqrt(mean(x.^2));
+
+      y = replay(x, testCase.Fs, 1:M, channel, 1);
+      % The output energy is divided by the input length, so the tail that
+      % the channel adds to the output does not lower the power.
+      P = sum(y.^2, 1) / numel(x);
+      testCase.verifyEqual(sum(P), M, 'RelTol', 0.05, sprintf(['Output ', ...
+        'powers sum to %.3f, not M = %d, with nsd = %d.'], sum(P), M, nsd));
     end
 
     function testReplayRoundTrip(testCase, doppler)
@@ -366,6 +421,15 @@ x = zeros(numel(symbols) * nsd, 1);
 x(1:nsd:end) = symbols;
 u = resample(x, testCase.Fs / (testCase.R * nsd), 1);
 s = real(u .* exp(2j*pi*testCase.fc*(0:length(u)-1).' / testCase.Fs));
+end
+
+
+function params = with_nsd(params, nsd)
+% Estimate at NSD samples per symbol, with the LMS step scaled to match.
+% est stores h_hat at most once per delay sample, so nst <= nsd.
+params.nsd = nsd;
+params.nst = min(params.nst, nsd);
+params.mu = 0.3 / (params.K_1 + params.K_2) / nsd;
 end
 
 

@@ -45,7 +45,12 @@ function [h_hat_store, theta_hat_store, error] = est(data, params)
 %                          axis is sampled at R*nsd and the time axis at
 %                          R*nst.  The initial convergence period (20*K
 %                          symbols for LMS, 2*K for RLS and SFTF, with
-%                          K = K_1+K_2) is discarded.
+%                          K = K_1+K_2) is discarded.  H_HAT is normalized
+%                          so that its energy over the taps and the M
+%                          receivers, averaged over time, is M/nsd: a
+%                          unit-power signal in the band of the estimate,
+%                          replayed through all M receivers over the full
+%                          length, gives output powers that sum to M.
 %    theta_hat_store     - Tracked phase [rad] (M-by-num_samples), sampled at
 %                          R*nsd and spanning the same time as h_hat_store.
 %                          Save it as phi_hat when delay_tracking is true, and
@@ -71,6 +76,8 @@ function [h_hat_store, theta_hat_store, error] = est(data, params)
 % Revision history:
 %   - Oct. 26, 2026: Documented the inputs and outputs.
 %   - Oct. 26, 2026: Removed the unimplemented optimizer 4.
+%   - Nov.  9, 2026: Normalized h_hat to energy M/nsd, as the released
+%                    channel files are.
 %
 
 %% Check inputs
@@ -268,6 +275,17 @@ end
 % Truncate the delay and phase
 h_hat_store = h_hat_store(:, :, 1:end-1); % Ignore last sample due to phase
 theta_hat_store = theta_hat_store(:, 1:floor(size(h_hat_store,3)*nsd/nst));
+
+%% Normalize the h_hat
+% Scale h_hat so that a unit-power signal in the band of the estimate,
+% replayed through all M receivers over the full length of the channel,
+% gives output powers that sum to M.  The response fills 1/nsd of the delay
+% band, so the energy over the taps and the M receivers, averaged over time,
+% is M/nsd.  Each receiver keeps its power relative to the others.
+T = size(h_hat_store, 3);
+P_tot = sum(abs(h_hat_store(:)).^2) / T * nsd;
+factor = sqrt(M / P_tot);
+h_hat_store = factor * h_hat_store;
 
 end
 
