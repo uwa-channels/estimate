@@ -14,6 +14,10 @@ classdef testEst < matlab.unittest.TestCase
   %                        by a*t.
   %   testOutputFormat:    sizes, and the duration constraint of the library
   %                        file format.
+  %   testPairsPhaseWithSnapshots: the phase sample paired with a snapshot
+  %                        of h_hat, theta_hat(:, 1 + i*nsd/nst) with
+  %                        h_hat(:, :, 1+i), is the one the estimator used
+  %                        with it, whatever nst is.
   %   testNormalizesEnergy: the energy of h_hat over the taps and the M
   %                        elements, averaged over time, is M/nsd, for
   %                        nsd = 1 and 2.
@@ -60,6 +64,8 @@ classdef testEst < matlab.unittest.TestCase
   %                     and the round trip is logged as a figure.
   %   - Nov.  9, 2026: Added testNormalizesEnergy and testReplayedPower for
   %                     the normalization of h_hat to energy M/nsd.
+  %   - Nov. 27, 2026: Added testPairsPhaseWithSnapshots, which fails when
+  %                     theta_hat starts before h_hat.
 
   properties (Constant)
     Fs = 48e3;                          % Passband sampling rate [Hz]
@@ -191,6 +197,52 @@ classdef testEst < matlab.unittest.TestCase
 
       testCase.verifyTrue(all(isfinite(h_hat(:))));
       testCase.verifyTrue(all(isfinite(theta_hat(:))));
+    end
+
+    function testPairsPhaseWithSnapshots(testCase, algorithm)
+      % The loop of est does not depend on nst, which only sets how often
+      % it stores a snapshot of h_hat.  Two runs on the same data, one with
+      % a snapshot every symbol and one every 100 symbols, therefore store
+      % the same snapshot at the iterations they share, and the phase
+      % paired with that snapshot must be the same sample in both.  If the
+      % phase were trimmed apart from the snapshots, the pairing would
+      % shift with nst.
+      M = 1;
+      [data, params] = simulate(testCase, M, 1e-3);
+      params.optim = algorithm;
+      nst = [1, 1/100];
+      h = cell(1, 2);
+      theta = cell(1, 2);
+      for r = 1:2
+        params.nst = nst(r);
+        [h{r}, theta{r}] = est(data, params);
+      end
+
+      % Find a sparse snapshot among the dense ones.  The normalization of
+      % h_hat scales each run by its own factor, so compare unit vectors.
+      % The first sparse snapshot can fall in the dense run's convergence
+      % period, so try the first few.
+      unit = @(x) x ./ vecnorm(x, 2, 1);
+      dense = unit(reshape(h{1}, [], size(h{1}, 3)));
+      sparse = unit(reshape(h{2}, [], size(h{2}, 3)));
+      found = false;
+      for b = 1:min(5, size(sparse, 2))
+        [dist, a] = min(vecnorm(dense - sparse(:, b), 2, 1));
+        if dist < 1e-9
+          found = true;
+          break
+        end
+      end
+      testCase.assertTrue(found, ...
+        'No snapshot of the sparse run matches one of the dense run.');
+
+      % theta(:, 1 + (k-1)*nsd/nst) is the phase paired with snapshot k.
+      phase_dense = theta{1}(:, 1 + (a-1) * params.nsd / nst(1));
+      phase_sparse = theta{2}(:, 1 + (b-1) * params.nsd / nst(2));
+      testCase.verifyEqual(phase_sparse, phase_dense, 'AbsTol', 1e-9, sprintf([ ...
+        'Snapshot %d of the run with nst = %g is snapshot %d of the run ', ...
+        'with nst = %g, but their paired phases differ by %.3g rad.'], ...
+        b, nst(2), a, nst(1), abs(phase_sparse - phase_dense)));
     end
 
     function testNormalizesEnergy(testCase, nsd)

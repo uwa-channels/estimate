@@ -52,7 +52,11 @@ function [h_hat_store, theta_hat_store, error] = est(data, params)
 %                          replayed through all M receivers over the full
 %                          length, gives output powers that sum to M.
 %    theta_hat_store     - Tracked phase [rad] (M-by-num_samples), sampled at
-%                          R*nsd and spanning the same time as h_hat_store.
+%                          R*nsd.  It starts at the instant of the first
+%                          snapshot of h_hat_store and spans the same time:
+%                          theta_hat_store(:, 1 + i*nsd/nst) is the phase
+%                          that the estimator used together with
+%                          h_hat_store(:, :, 1+i).
 %                          Save it as phi_hat when delay_tracking is true, and
 %                          as theta_hat otherwise.
 %    error               - A priori estimation error (num_samples-by-M),
@@ -78,6 +82,12 @@ function [h_hat_store, theta_hat_store, error] = est(data, params)
 %   - Oct. 26, 2026: Removed the unimplemented optimizer 4.
 %   - Nov.  9, 2026: Normalized h_hat to energy M/nsd, as the released
 %                    channel files are.
+%   - Nov. 27, 2026: Started theta_hat_store at the loop index of the first
+%                    kept snapshot of h_hat_store.  The phase was trimmed
+%                    from loop index 0 and h_hat_store from its first
+%                    snapshot, at K_2 symbols or later, so the phase started
+%                    earlier than h_hat_store, by 150 ms in the released
+%                    pink files.
 %
 
 %% Check inputs
@@ -177,6 +187,7 @@ d_all(1:nsd:end) = repmat(d, N, 1);
 
 % Pre-allocation
 h_hat_store = zeros(K*nsd, M, floor((length(d)*N-K)*nst));
+snap_n = zeros(1, size(h_hat_store, 3));   % Loop index n of each snapshot
 h_hat = zeros(K*nsd, M);
 theta_hat = zeros(M, length(d_all)-K_1*nsd);
 sum_psi = zeros(M, 1);
@@ -192,6 +203,7 @@ for n = K_2*nsd : length(d_all) - K_1*nsd
   % Save the data every 1/nst samples
   if mod(n/nsd, 1/nst) == 0
     h_hat_store(:, :, count) = h_hat;
+    snap_n(count) = n;
     count = count + 1;
   end
 
@@ -259,22 +271,19 @@ for n = K_2*nsd : length(d_all) - K_1*nsd
   theta_hat(:, n+1) = theta_hat(:, n) + Kf_1 .* psi + Kf_2 .* sum_psi;
 end
 
-theta_hat_store = theta_hat;
 h_hat_store = conj(h_hat_store);
 if optim == 1
-  h_hat_store = h_hat_store(:, :, ceil(20*K*nst):end);   % LMS converges after 20 * K
-  theta_hat_store = theta_hat(:, ceil(20*K*nsd):end);
-elseif optim == 2
-  h_hat_store = h_hat_store(:, :, ceil(2*K*nst):end);    % RLS converges sooner
-  theta_hat_store = theta_hat(:, ceil(2*K*nsd):end);
-elseif optim == 3
-  h_hat_store = h_hat_store(:, :, ceil(2*K*nst):end);    % SFTF converges sooner
-  theta_hat_store = theta_hat(:, ceil(2*K*nsd):end);
+  first = ceil(20*K*nst);   % LMS converges after 20 * K
+else
+  first = ceil(2*K*nst);    % RLS and SFTF converge sooner
 end
 
-% Truncate the delay and phase
-h_hat_store = h_hat_store(:, :, 1:end-1); % Ignore last sample due to phase
-theta_hat_store = theta_hat_store(:, 1:floor(size(h_hat_store,3)*nsd/nst));
+% Keep the phase from the loop index of the first kept snapshot, so that
+% h_hat_store(:, :, 1+i) and theta_hat_store(:, 1 + i*nsd/nst) come from the
+% same iteration n of the loop.
+h_hat_store = h_hat_store(:, :, first:end-1); % Ignore last sample due to phase
+n0 = snap_n(first);
+theta_hat_store = theta_hat(:, n0 : n0 + floor(size(h_hat_store,3)*nsd/nst) - 1);
 
 %% Normalize the h_hat
 % Scale h_hat so that a unit-power signal in the band of the estimate,
