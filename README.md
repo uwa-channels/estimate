@@ -1,8 +1,8 @@
-# Underwater Acoustic Channel Toolbox — Channel Estimation Scripts
+# Underwater Acoustic Channel Toolbox — Channel and Noise Estimation Scripts
 
 [![Generic badge](https://img.shields.io/badge/MATLAB-R2021a-BLUE.svg)](https://shields.io/) with [Signal Processing Toolbox™](https://www.mathworks.com/products/signal.html) or [![Generic badge](https://img.shields.io/badge/Octave-9.0-BLUE.svg)](https://shields.io) with the [signal](https://gnu-octave.github.io/packages/signal/) and [statistics](https://gnu-octave.github.io/packages/statistics/) packages.
 
-This MATLAB®/Octave toolbox estimates underwater acoustic channels from single-carrier recordings and visualizes the results.
+This MATLAB®/Octave toolbox estimates underwater acoustic channels from single-carrier recordings and visualizes the results.  It also fits the noise models of the library to noise recordings; that part needs MATLAB and no toolbox.
 
 Please report bugs and suggest enhancements by [creating a new issue](https://github.com/uwa-channels/estimate/issues). We welcome your feedback.
 
@@ -21,9 +21,9 @@ example_estimate
 
 | Folder | Contents |
 |--------|----------|
-| `src/` | The functions: `est.m` and `plots.m`. |
+| `src/` | The functions.  Channels: `est.m` and `plots.m`.  Noise: `fit_noise.m`, `fit_impulsive_noise.m`, and the functions they call. |
 | `examples/` | `example_estimate.m`, the end-to-end example. |
-| `tests/` | `testEst.m`, which estimates known channels and checks the results. |
+| `tests/` | `testEst.m`, which estimates known channels and checks the results, and `testNoise.m`, which fits noise made from known coefficients. |
 
 ## Tests
 
@@ -32,7 +32,7 @@ addpath('src', 'tests');
 results = runtests('tests')
 ```
 
-The tests send a known BPSK sequence through a known multipath channel with LMS and RLS, with and without Doppler, and check that `h_hat` matches the impulse response that channel must produce.  They also check the PLL phase and delay drift, the output sizes, the normalization of `h_hat`, and the input checks.  Two tests replay the estimated channel with `replay` from [uwa-channels/matlab](https://github.com/uwa-channels/matlab), and they are skipped when `replay` is not on the path.  CI runs them on R2021a and on the latest MATLAB release.
+The tests send a known BPSK sequence through a known multipath channel with LMS and RLS, with and without Doppler, and check that `h_hat` matches the impulse response that channel must produce.  They also check the PLL phase and delay drift, the output sizes, the normalization of `h_hat`, and the input checks.  The noise tests mix white Gaussian and alpha-stable noise with known coefficients and check that the fits recover the statistics of that noise; they also check the gradients of the two losses against finite differences.  Two tests replay the estimated channel with `replay` from [uwa-channels/matlab](https://github.com/uwa-channels/matlab), and they are skipped when `replay` is not on the path.  CI runs them on R2021a and on the latest MATLAB release.
 
 ## Functions
 
@@ -40,6 +40,10 @@ The tests send a known BPSK sequence through a known multipath channel with LMS 
 |----------|-------------|
 | `src/est.m` | Adaptive channel estimation with LMS, RLS, or SFTF, and optional delay tracking via a second-order PLL. |
 | `src/plots.m` | Visualization of the estimated channel: time-varying IR, Doppler-delay scattering function, delay-angle (broadband beamforming), multipath intensity profile, PLL phase, and estimation parameters. |
+| `src/fit_noise.m` | Mixing coefficients of the Gaussian noise model, from a noise recording. |
+| `src/fit_impulsive_noise.m` | Mixing coefficients of the impulsive (symmetric alpha-stable) noise model, from a noise recording. |
+| `src/noise_loss.m`, `src/lag_covariance.m` | The loss of the Gaussian fit with its gradient, and the covariance between the channels at each lag. |
+| `src/impulsive_loss.m`, `src/covariation.m`, `src/mix_noise.m` | The loss of the impulsive fit with its gradient, the covariation between the channels at each lag, and the mixing of white noise with the coefficients. |
 
 ## Output format
 
@@ -117,6 +121,28 @@ The returned struct `figs` may contain the following fields:
 | `mip` | Multipath intensity profile |
 | `pll` | PLL phase trajectory |
 
+
+## Noise models
+
+`fit_noise` and `fit_impulsive_noise` fit the mixing coefficients `beta` from which `noisegen` of [uwa-channels/matlab](https://github.com/uwa-channels/matlab) and [uwa-channels/python](https://github.com/uwa-channels/python) generates noise.  The input is a noise recording without signal, `num_samples`-by-`M`, already filtered to the band of interest and at the sampling rate `Fs` of the model.
+
+```matlab
+beta = fit_noise(r, 128);                   % Gaussian noise, lags 0 to 128
+beta = fit_impulsive_noise(r, 32, 1.7);     % impulsive noise, lags -32 to 32, alpha = 1.7
+```
+
+A noise `.mat` file of the library contains:
+
+| Variable | Description |
+|----------|-------------|
+| `alpha` | Characteristic exponent of the noise (2: Gaussian, below 2: impulsive) |
+| `beta` | Mixing coefficients (`M`-by-`M`-by-number of lags) |
+| `Fs` | Sampling rate at which the noise statistics were measured [Hz] |
+| `fc` | Center frequency [Hz] |
+| `R` | Signal bandwidth [Hz] |
+| `version` | Version of the file format |
+
+The Gaussian fit follows M. Chitre, "Generating multichannel colored noise for underwater acoustic simulations," UComms 2024, as [NoiseModels.jl](https://github.com/org-arl/NoiseModels.jl) implements it.  Its optimizer is a translation of the L-BFGS method of Optim.jl and of the line search of LineSearches.jl; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) has their licenses.  With the default 100 iterations, `fit_noise` gives the `beta` of the Gaussian noise files of the library from the same recording.  The impulsive fit follows M. Chitre, "Generating multichannel colored impulsive noise" (under review).  It draws random numbers, so its `beta` depends on the seed.
 
 ## License
 The license is available in the [LICENSE](LICENSE) file within this repository.

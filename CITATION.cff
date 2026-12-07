@@ -4,9 +4,9 @@ message: >-
   channel impulse responses or the noise statistics, please also cite the
   Zenodo dataset listed under references.
 type: software
-title: "Underwater Acoustic Channel Toolbox: channel estimation scripts"
+title: "Underwater Acoustic Channel Toolbox: channel and noise estimation scripts"
 abstract: >-
-  MATLAB/Octave scripts that estimate time-varying underwater acoustic channels from single-carrier recordings with LMS, RLS, or SFTF and an optional delay-tracking PLL, and visualize the results.
+  MATLAB/Octave scripts that estimate time-varying underwater acoustic channels from single-carrier recordings with LMS, RLS, or SFTF and an optional delay-tracking PLL, visualize the results, and fit the Gaussian and impulsive noise models of the library to noise recordings.
 authors:
   - family-names: "Li"
     given-names: "Zhengnan"

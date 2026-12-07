@@ -8,10 +8,14 @@ the scripts do and for the output format.
 - `src/est.m` estimates the channel.  Its help block documents every field of
   `data` and `params`.
 - `src/plots.m` plots an estimated or a saved channel.
+- `src/fit_noise.m` fits the Gaussian noise model to a noise recording.  It
+  calls `noise_loss.m` and `lag_covariance.m`.
+- `src/fit_impulsive_noise.m` fits the impulsive noise model.  It calls
+  `impulsive_loss.m`, `covariation.m` and `mix_noise.m`.
 - `examples/example_estimate.m` is the end-to-end example: it makes a
   synthetic channel, estimates it, saves it in the library format, and plots
   it.
-- `tests/testEst.m` holds the `matlab.unittest` tests.
+- `tests/testEst.m` and `tests/testNoise.m` hold the `matlab.unittest` tests.
 - `install.m` adds `src/` and `examples/` to the search path and saves it.
 
 ## Running it
@@ -37,6 +41,16 @@ The tests compare `h_hat` with the impulse response the simulated channel
 must produce.  If a change makes them fail, find out why before you change a
 threshold: each one sits a few dB from what correct code measures, and the
 header of `testEst.m` lists what each test checks.
+
+## The noise fits
+
+The optimizer in `fit_noise.m` (`lbfgs`, `hagerzhang`) follows Optim.jl 1.13
+and LineSearches.jl 7.5 step for step.  The published Gaussian noise files
+were fitted with that optimizer, stopped after 100 iterations, before it
+converged.  So `beta` depends on every step.  Do not replace the optimizer or
+change the order of its operations: `fit_noise` gives the published `beta`
+only with these exact steps.  The noise functions use `pagemtimes` and
+`RandStream`, so they need MATLAB; they are not tested in Octave.
 
 ## File format
 
