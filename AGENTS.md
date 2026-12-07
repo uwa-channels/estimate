@@ -35,13 +35,14 @@ matlab -batch "addpath('src', 'examples'); example_noise"
 matlab -batch "addpath('src', 'tests', '../matlab/src'); assertSuccess(runtests('tests'))"
 ```
 
-`testReplayedPower` and `testReplayRoundTrip` need `replay.m` from
-`uwa-channels/matlab`; the command above assumes a clone named `matlab` next
-to this one.  `testNoisegenRoundTrip` needs `noisegen.m` from the same
-toolbox.  Without it, these tests are skipped.  Use the current release of
-that toolbox: with an old `replay.m` these tests fail with an index error.  CI (`.github/workflows/ci.yml`) runs the suite on R2021a and on
-the latest release, so keep the code working on R2021a.  The tests do not run
-in Octave, which lacks `matlab.unittest`.
+`testReplayedPower`, `testReplayRoundTrip` and `testReplayRoundTripInMotion`
+need `replay.m` from `uwa-channels/matlab`; the command above assumes a clone
+named `matlab` next to this one.  `testNoisegenRoundTrip` needs `noisegen.m`
+from the same toolbox.  Without it, these tests are skipped.  Use the current
+release of that toolbox: with an old `replay.m` these tests fail with an index
+error.  CI (`.github/workflows/ci.yml`) runs the suite on R2021a and on the
+latest release, so keep the code working on R2021a.  The tests do not run in
+Octave, which lacks `matlab.unittest`.
 
 The tests compare `h_hat` with the impulse response the simulated channel
 must produce.  If a change makes them fail, find out why before you change a

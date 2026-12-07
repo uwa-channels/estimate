@@ -30,6 +30,14 @@ classdef testEst < matlab.unittest.TestCase
   %                        output, early in the record and as late as it
   %                        allows, and does not with the sign of phi_hat
   %                        flipped.  Skipped when replay is not on the path.
+  %   testReplayRoundTripInMotion: the same round trip when the speed of
+  %                        the receiver is steady, grows from rest, falls to
+  %                        rest, or sways, with delay tracking (phi_hat) and
+  %                        without it (theta_hat), early and late in the
+  %                        record.  With the sway, a phase that is not
+  %                        aligned with h_hat gives a replay far from the
+  %                        truth; a steady speed cannot show that.  Skipped
+  %                        when replay is not on the path.
   %   testRejectsInvalidInputs, testPlots.
   %
   % Only LMS (optim 1) and RLS (optim 2) are tested.  The PLL gains are
@@ -40,10 +48,10 @@ classdef testEst < matlab.unittest.TestCase
   % carrier rotates by about 4.8 rad and a sidelobe can beat the true peak.
   %
   % Other m-files required: est.m, plots.m; replay.m from uwa-channels/matlab
-  %                         for testReplayRoundTrip.
-  % Subfunctions: simulate, passband, symbol_train, with_nsd, default_params,
-  %               expected_response, fit_response, peak_tap, compare,
-  %               fit_error, plot_round_trip, lowpass_bb, pwr
+  %                         for the three tests that replay.
+  % Subfunctions: simulate, drift_of, passband, symbol_train, with_nsd,
+  %               default_params, expected_response, fit_response, peak_tap,
+  %               compare, fit_error, plot_round_trip, lowpass_bb, pwr
   % Toolbox required: Signal Processing Toolbox.
   % MAT-files required: None.
   %
@@ -66,6 +74,9 @@ classdef testEst < matlab.unittest.TestCase
   %                     the normalization of h_hat to energy M/nsd.
   %   - Nov. 27, 2026: Added testPairsPhaseWithSnapshots, which fails when
   %                     theta_hat starts before h_hat.
+  %   - Dec.  6, 2026: Added testReplayRoundTripInMotion, after the motions
+  %                     of the replay tests of uwa-channels/matlab.  It
+  %                     fails when the phase is not aligned with h_hat.
 
   properties (Constant)
     Fs = 48e3;                          % Passband sampling rate [Hz]
@@ -84,6 +95,8 @@ classdef testEst < matlab.unittest.TestCase
     doppler = struct('static', 0, 'receding', 1e-3, 'closing', -1e-3);
     drift = struct('receding', 5e-4, 'closing', -5e-4);
     tracking = struct('delay_tracking', true, 'phase_only', false);
+    % How the speed of the receiver changes; see drift_of.
+    motion = {'steady', 'accelerating', 'decelerating', 'varying'};
     nsd = struct('fullBand', 1, 'halfBand', 2);
   end
 
@@ -363,6 +376,91 @@ classdef testEst < matlab.unittest.TestCase
       end
     end
 
+    function testReplayRoundTripInMotion(testCase, motion, tracking)
+      % A probe sent while the receiver moves must come out of the replay
+      % of the estimate as it comes out of the true channel, when it is
+      % sent at the same time in both.  The delay changes with time, so
+      % this holds only if h_hat and the phase are read at the instants at
+      % which est stored them.
+      testCase.assumeEqual(exist('replay', 'file'), 2, ...
+        'replay.m from uwa-channels/matlab is not on the path.');
+
+      M = 2;
+      delay = @(t) drift_of(motion, t);
+      [data, params] = simulate(testCase, M, delay);
+      params.delay_tracking = tracking;
+      [h_hat, phase] = est(data, params);
+
+      % The file format names the phase after the tracking.
+      field = 'theta_hat';
+      if tracking
+        field = 'phi_hat';
+      end
+      fs_delay = testCase.R * params.nsd;
+      channel.h_hat = h_hat;
+      channel.(field) = phase;
+      channel.params.fs_delay = fs_delay;
+      channel.params.fs_time = testCase.R * params.nst;
+      channel.params.fc = testCase.fc;
+      channel.version = 1.0;
+
+      probe = randi([0, 1], 2^13-1, 1) * 2 - 1;
+      x = symbol_train(testCase, probe, params.nsd);
+
+      % When the first sample of the estimate was taken, in samples at
+      % fs_delay after the first symbol of the recording: est starts K_2
+      % symbols in and drops the first 2*K symbols of RLS.  A symbol that
+      % replay takes in at sample START comes out with the phase and the
+      % h_hat of K_1 symbols later, where est has delay zero.
+      K = params.K_1 + params.K_2;
+      first = params.K_2 * params.nsd + (ceil(2 * K * params.nst) - 1) * params.nsd / params.nst;
+      sent = @(start) (first + start - 2 + params.K_1 * params.nsd) / fs_delay;
+
+      % The estimate follows a steady speed best.  A sway costs it more,
+      % and without delay tracking the taps have to follow the drift too.
+      % Each threshold sits a few dB above what correct code measures.
+      limit = -28;
+      if strcmp(motion, 'varying')
+        limit = -22;
+      end
+      if ~tracking
+        limit = limit + 5;
+      end
+
+      % Early in the record and late in it, with room for the drift during
+      % the replay.
+      T_max = size(h_hat, 3) / channel.params.fs_time * fs_delay;
+      T = ceil(numel(x) * fs_delay / testCase.Fs);
+      late = floor(T_max - T - size(h_hat, 1)) - 100;
+      for start = [2000, late]
+        truth = simulate(testCase, M, delay, probe, sent(start));
+        replayed = replay(x, testCase.Fs, 1:M, channel, start);
+        for m = 1:M
+          nmse = compare(testCase, truth.r(:, m), replayed(:, m), probe);
+          testCase.verifyLessThan(nmse, limit, sprintf(['Element %d, start ', ...
+            '%d: replayed output is %.1f dB from the truth.'], m, start, nmse));
+        end
+      end
+
+      % Control: a phase that starts K_2 symbols before h_hat, as est
+      % returned it before Nov. 27, 2026, or K_2 symbols after it.  With
+      % the sway the replay must then be far from the truth, or the test
+      % would not notice.
+      if strcmp(motion, 'varying')
+        truth = simulate(testCase, M, delay, probe, sent(2000));
+        shift = params.K_2 * params.nsd;
+        before = [repmat(phase(:, 1), 1, shift), phase(:, 1:end-shift)];
+        after = [phase(:, 1+shift:end), repmat(phase(:, end), 1, shift)];
+        for moved = {before, after}
+          channel.(field) = moved{1};
+          replayed = replay(x, testCase.Fs, 1, channel, 2000);
+          nmse = compare(testCase, truth.r(:, 1), replayed, probe);
+          testCase.verifyGreaterThan(nmse, -12, sprintf(['With the phase moved by ', ...
+            '%d samples, the replay is still %.1f dB from the truth.'], shift, nmse));
+        end
+      end
+    end
+
     function testRejectsInvalidInputs(testCase)
       [data, params] = simulate(testCase, 1, 0);
 
@@ -422,10 +520,14 @@ end
 
 %% Helpers
 
-function [data, params] = simulate(testCase, M, a, symbols)
+function [data, params] = simulate(testCase, M, a, symbols, sent)
 % Pass N repetitions of a BPSK sequence through the known channel, with
 % Doppler factor a (a > 0: receding), and add noise 40 dB below the signal.
 % With SYMBOLS given, pass those once instead, without noise.
+%
+% A can also be a function: the delay drift [s] at the time t [s] after the
+% start of the signal, for a speed that changes.  SYMBOLS are then sent
+% SENT seconds after the first symbol of the sequence was.
 N = 6;
 noisy = nargin < 4;
 if noisy
@@ -442,8 +544,20 @@ for m = 1:M
     r(:, m) = r(:, m) + testCase.gains(p) * circshift(s, round(tau * testCase.Fs));
   end
 end
-[up, down] = rat(1 + a);
-r = resample(r, up, down, 'Dimension', 1);
+if isa(a, 'function_handle')
+  % Delay the complex envelope and the carrier.  The envelope is narrow
+  % against Fs, so a spline reads it between its samples.
+  if nargin < 5
+    sent = 0;
+  end
+  t = (0:size(r, 1)-1).' / testCase.Fs;
+  delay = a(t + sent) - a(sent);
+  envelope = hilbert(r) .* exp(-2j*pi*testCase.fc*t);
+  r = real(interp1(t, envelope, t - delay, 'spline', 0) .* exp(2j*pi*testCase.fc*(t - delay)));
+else
+  [up, down] = rat(1 + a);
+  r = resample(r, up, down, 'Dimension', 1);
+end
 r = r ./ sqrt(mean(pwr(r)));
 if noisy
   r = r + 0.01 * randn(size(r));
@@ -456,6 +570,26 @@ data.r = r;
 if noisy
   data.d = d;
   params = default_params(M, N);
+end
+end
+
+
+function delay = drift_of(motion, t)
+% The delay drift [s] at the times T [s] of a receiver that recedes at
+% 0.75 m/s, which is 5e-4 of the speed of sound: steadily; from rest at a
+% constant acceleration that reaches that speed after 6 s; from that speed
+% at a constant deceleration that ends at rest after 6 s; or steadily with
+% a sway of 0.94 m/s every 2 s.
+rate = 5e-4;
+switch motion
+  case 'steady'
+    delay = rate * t;
+  case 'accelerating'
+    delay = rate * t.^2 / 12;
+  case 'decelerating'
+    delay = rate * (t - t.^2 / 12);
+  case 'varying'
+    delay = rate * t + 2e-4 * (1 - cos(pi * t));
 end
 end
 
