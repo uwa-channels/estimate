@@ -66,6 +66,10 @@ function [beta, info] = fit_noise(r, maxlag, maxiters)
 if nargin < 3
   maxiters = 100;
 end
+validateattributes(maxlag, 'numeric', {'scalar', 'integer', 'nonnegative'}, '', 'maxlag');
+validateattributes(maxiters, 'numeric', {'scalar', 'integer', 'positive'}, '', 'maxiters');
+validateattributes(r, 'numeric', {'2d', 'real', 'finite', 'nonempty'}, '', 'r');
+assert(size(r, 1) > maxlag + 1, 'fit_noise:samples', 'r needs more than maxlag + 1 samples.');
 
 x = r - mean(r, 1);
 s = std(x, 0, 1).';

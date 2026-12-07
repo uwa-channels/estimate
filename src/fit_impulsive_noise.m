@@ -8,6 +8,12 @@ function [beta, info] = fit_impulsive_noise(r, maxlag, alpha, seed)
 % and the start value is the identity at lag 0.  noisegen of
 % uwa-channels/matlab generates noise from BETA and ALPHA.
 %
+% BETA is scaled so that the pseudo-powers of the M channels of the
+% generated noise sum to M.  The pseudo-power 2*c^2, with c the scale
+% parameter, takes the place of the variance, which does not exist.  The
+% fit brings every channel of R to the same scale first, so BETA does not
+% keep the power of one channel relative to another.
+%
 % BETA = FIT_IMPULSIVE_NOISE(R, MAXLAG, ALPHA, SEED) sets the seed of the
 % random draws.
 %
@@ -28,7 +34,9 @@ function [beta, info] = fit_impulsive_noise(r, maxlag, alpha, seed)
 % Inputs:
 %    r                   - Noise recording (num_samples-by-M).
 %    maxlag              - Largest lag of the model [samples].
-%    alpha               - Characteristic exponent of the noise (below 2).
+%    alpha               - Characteristic exponent of the noise, above 1.5
+%                          and below 2.  The covariation of covariation.m
+%                          does not exist at 1.5 and below.
 %    seed                - Seed of the random number generator (default 1).
 %
 % Outputs:
@@ -36,7 +44,8 @@ function [beta, info] = fit_impulsive_noise(r, maxlag, alpha, seed)
 %    info                - Struct with details of the fit:
 %      .loss             - impulsive_loss on the large draw.
 %      .iterations       - Training draws used.
-%      .scale            - Factor that scaled beta at the end (see the code).
+%      .scale            - Factor that scaled beta at the end.  beta/scale
+%                          generates noise at the unit scale of Vbar.
 %      .Vbar             - Covariation of the recording at unit scale
 %                          (see covariation.m).
 %
@@ -63,6 +72,12 @@ function [beta, info] = fit_impulsive_noise(r, maxlag, alpha, seed)
 if nargin < 4
   seed = 1;
 end
+validateattributes(maxlag, 'numeric', {'scalar', 'integer', 'nonnegative'}, '', 'maxlag');
+validateattributes(alpha, 'numeric', {'scalar', 'real', '>', 1.5, '<', 2}, '', 'alpha');
+validateattributes(seed, 'numeric', {'scalar', 'integer', 'nonnegative'}, '', 'seed');
+validateattributes(r, 'numeric', {'2d', 'real', 'finite', 'nonempty'}, '', 'r');
+assert(size(r, 1) > 2*maxlag + 1, 'fit_impulsive_noise:samples', ...
+  'r needs more than 2*maxlag + 1 samples.');
 
 % The constants of the fit of the published file
 K = 50000;           % Samples of each training draw
@@ -96,12 +111,11 @@ for iteration = 1:rounds
 end
 assert(loss < theta, 'The fit did not reach the threshold (loss %.3g). Use another seed.', loss);
 
-% Scale BETA so that the median absolute value of the generated noise, in
-% the mean over the channels, is that of z. Both are measured on draws as
-% long as the recording.
-T = size(r, 1);
-w = mix_noise(stable(stream, alpha, T + taps, M), beta);
-scale = median(abs(stable(stream, alpha, T, 1))) / mean(median(abs(w), 1));
+% Scale BETA as the noise files of the library are scaled: the
+% pseudo-powers of the M channels sum to M.  noisegen draws sources of
+% pseudo-power 1, and then channel i of its noise has the pseudo-power
+% sum(abs(BETA(i, :, :)).^ALPHA)^(2/ALPHA).
+scale = sqrt(M / sum(sum(abs(beta).^alpha, [2 3]).^(2/alpha)));
 beta = beta * scale;
 
 info = struct('loss', loss, 'iterations', iteration, 'scale', scale, 'Vbar', Vbar);

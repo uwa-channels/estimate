@@ -37,7 +37,8 @@ matlab -batch "addpath('src', 'tests', '../matlab/src'); assertSuccess(runtests(
 
 `testReplayedPower` and `testReplayRoundTrip` need `replay.m` from
 `uwa-channels/matlab`; the command above assumes a clone named `matlab` next
-to this one.  Without it, these tests are skipped.  Use the current release of
+to this one.  `testNoisegenRoundTrip` needs `noisegen.m` from the same
+toolbox.  Without it, these tests are skipped.  Use the current release of
 that toolbox: with an old `replay.m` these tests fail with an index error.  CI (`.github/workflows/ci.yml`) runs the suite on R2021a and on
 the latest release, so keep the code working on R2021a.  The tests do not run
 in Octave, which lacks `matlab.unittest`.
@@ -58,8 +59,15 @@ and LineSearches.jl 7.5 step for step.  The published Gaussian noise files
 were fitted with that optimizer, stopped after 100 iterations, before it
 converged.  So `beta` depends on every step.  Do not replace the optimizer or
 change the order of its operations: `fit_noise` gives the published `beta`
-only with these exact steps.  The noise functions use `pagemtimes` and
-`RandStream`, so they need MATLAB; they are not tested in Octave.
+only with these exact steps.
+
+Both fits scale `beta` as the noise files of the library are scaled: the
+powers of the M channels of the generated noise sum to M (the pseudo-powers,
+for impulsive noise).  `testGaussianScaling` and `testImpulsiveScaling` check
+this.  Do not change the scaling.
+
+The noise functions use `pagemtimes` and `RandStream`, so they need MATLAB;
+they are not tested in Octave.
 
 ## File format
 

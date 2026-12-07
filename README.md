@@ -32,7 +32,7 @@ addpath('src', 'tests');
 results = runtests('tests')
 ```
 
-The tests send a known BPSK sequence through a known multipath channel with LMS and RLS, with and without Doppler, and check that `h_hat` matches the impulse response that channel must produce.  They also check the PLL phase and delay drift, the output sizes, the normalization of `h_hat`, and the input checks.  The noise tests mix white Gaussian and alpha-stable noise with known coefficients and check that the fits recover the statistics of that noise; they also check the gradients of the two losses against finite differences.  Two tests replay the estimated channel with `replay` from [uwa-channels/matlab](https://github.com/uwa-channels/matlab), and they are skipped when `replay` is not on the path.  CI runs them on R2021a and on the latest MATLAB release.
+The tests send a known BPSK sequence through a known multipath channel with LMS and RLS, with and without Doppler, and check that `h_hat` matches the impulse response that channel must produce.  They also check the PLL phase and delay drift, the output sizes, the normalization of `h_hat`, and the input checks.  The noise tests mix white Gaussian and alpha-stable noise with known coefficients and check that the fits recover the statistics of that noise; they also check the gradients of the two losses against finite differences, the scaling of the models, and the input checks.  Two tests replay the estimated channel with `replay` from [uwa-channels/matlab](https://github.com/uwa-channels/matlab), and one generates noise from the fitted models with `noisegen` from that toolbox; they are skipped when these functions are not on the path.  CI runs them on R2021a and on the latest MATLAB release.
 
 ## Functions
 
@@ -141,6 +141,8 @@ A noise `.mat` file of the library contains:
 | `fc` | Center frequency [Hz] |
 | `R` | Signal bandwidth [Hz] |
 | `version` | Version of the file format |
+
+Both fits scale `beta` as the noise files of the library are scaled: the powers of the `M` receivers of the generated noise sum to `M`.  For impulsive noise, which has no variance, the pseudo-power 2c², with c the scale parameter, takes the place of the power.  The Gaussian fit keeps the power of each receiver relative to the others.  The impulsive fit brings every receiver to the same scale first, so it does not keep it.
 
 `example_noise` shows both fits on synthetic noise.
 
