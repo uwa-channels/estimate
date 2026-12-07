@@ -5,7 +5,7 @@
 %   2. Fitting the mixing coefficients with fit_noise() and
 %      fit_impulsive_noise().
 %   3. Saving the models in the library format (alpha, beta, Fs, fc, R).
-%   4. Comparing the noise that the models generate with the input.
+%   4. Comparing the statistics of the models with those of the input.
 %
 % With data from the sea, a noise recording takes the place of the synthetic
 % noise: num_samples-by-M, without signal, filtered to the band of interest,
@@ -38,12 +38,12 @@ M = 4;                % Number of receivers
 num_samples = 2e5;    % Length of the noise
 
 %% Gaussian noise
-% White Gaussian noise, mixed over the receivers and over maxlag+1 samples
-% with known coefficients.
+% White Gaussian noise, colored in time with a filter and mixed over the
+% receivers: neighbors are more alike than receivers far apart.
 maxlag = 8;
-truth = 0.3 * randn(M, M, maxlag + 1);
-truth(:, :, 1) = truth(:, :, 1) + eye(M);
-r = mix_noise(randn(num_samples + maxlag + 1, M), truth);
+taps = [1 0.6 -0.3 0.2];
+mixing = 0.5.^abs((1:M) - (1:M).');
+r = filter(taps, 1, randn(num_samples, M)) * mixing;
 
 tic
 [beta, info] = fit_noise(r, maxlag);
@@ -55,21 +55,17 @@ noise = struct('alpha', 2, 'beta', beta, 'Fs', Fs, 'fc', fc, 'R', R, 'version', 
 save('synthetic_noise.mat', '-struct', 'noise', '-v7.3', '-nocompression');
 fprintf('Saved to synthetic_noise.mat\n');
 
-% The model has a mean power of one per receiver, so the input is scaled to
-% that power before the two are compared.
-w = mix_noise(randn(num_samples + maxlag + 1, M), beta);
-C_input = lag_covariance(r / sqrt(mean(var(r))), maxlag);
-C_model = lag_covariance(w, maxlag);
+% The covariance between the receivers at the lags 0 to maxlag, of the
+% input and of the model, with every receiver of the input at unit power.
+C_input = info.Rbar;
+C_model = info.R;
 
 %% Impulsive noise
-% White symmetric alpha-stable noise, mixed over the receivers and over the
-% lags -maxlag_impulsive to maxlag_impulsive.  The fit takes alpha as known.
+% White symmetric alpha-stable noise, colored and mixed in the same way.
+% The fit takes alpha as known.
 alpha = 1.7;
 maxlag_impulsive = 2;
-taps = 2*maxlag_impulsive + 1;
-truth = 0.3 * randn(M, M, taps);
-truth(:, :, maxlag_impulsive + 1) = truth(:, :, maxlag_impulsive + 1) + eye(M);
-r = mix_noise(stable(alpha, num_samples + taps, M), truth);
+r = filter([0.4 1 0.4], 1, stable(alpha, num_samples, M)) * mixing;
 
 tic
 [beta, info] = fit_impulsive_noise(r, maxlag_impulsive, alpha);
@@ -80,11 +76,10 @@ noise = struct('alpha', alpha, 'beta', beta, 'Fs', Fs, 'fc', fc, 'R', R, 'versio
 save('synthetic_impulsive_noise.mat', '-struct', 'noise', '-v7.3', '-nocompression');
 fprintf('Saved to synthetic_impulsive_noise.mat\n');
 
-% This noise has no covariance.  The fit matches the covariation of the input
-% at unit scale (info.Vbar), so the generated noise is brought to that scale.
-w = mix_noise(stable(alpha, num_samples + taps, M), beta);
+% This noise has no covariance.  The fit matches the covariation at the lags
+% -maxlag_impulsive to maxlag_impulsive, with the input at unit scale.
 V_input = info.Vbar;
-V_model = covariation(w ./ median(abs(w), 1), maxlag_impulsive);
+V_model = info.V;
 
 %% Plot the statistics between receiver 1 and every receiver
 figure;

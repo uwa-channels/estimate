@@ -3,19 +3,27 @@ classdef testNoise < matlab.unittest.TestCase
   %
   % Each test makes its own noise.  None needs a recording.
   %
-  % The functions against their definitions:
-  %   testLagCovariance:   lag_covariance equals cov of the two slices.
-  %   testLossIsItsDefinition: noise_loss equals the sums of its
-  %                        definition, written as the loops of
-  %                        NoiseModels.jl.
-  %   testMixNoiseIsItsDefinition: mix_noise equals the loops of rand of
-  %                        NoiseModels.jl.
-  %   testCovariationIsItsDefinition: covariation equals its definition,
-  %                        written as a loop, at a negative, a zero and a
-  %                        positive lag.
-  %   testLossGradient, testImpulsiveLossGradient: the gradients of
-  %                        noise_loss and impulsive_loss equal finite
-  %                        differences.
+  % The statistics and the losses of the two fits, which are local functions
+  % of them, against their definitions:
+  %   testLagCovariance:   info.Rbar of fit_noise equals cov of the two
+  %                        slices of the recording, each channel divided
+  %                        by its standard deviation.
+  %   testLossIsItsDefinition: info.R of fit_noise equals the covariance
+  %                        of the model, written as the loops of
+  %                        NoiseModels.jl, and info.loss equals the sum of
+  %                        the squares of Rbar - R.
+  %   testLossGradient:    info.gradient of fit_noise equals finite
+  %                        differences of that loss, as the test computes
+  %                        it.
+  %   testCovariationIsItsDefinition: info.Vbar of fit_impulsive_noise
+  %                        equals its definition, written as a loop, at a
+  %                        negative, a zero and a positive lag, and
+  %                        info.loss equals the norm of V - Vbar.
+  %   testImpulsiveGradientSteps: for a recording that needs one draw only,
+  %                        beta of fit_impulsive_noise is three steps of
+  %                        0.01 down the gradient of the loss on that draw.
+  %                        The test makes the draw and the loss itself,
+  %                        with the gradient from finite differences.
   %
   % The Gaussian fit:
   %   testFitsGaussianNoise: fit_noise, on Gaussian noise mixed with known
@@ -47,8 +55,12 @@ classdef testNoise < matlab.unittest.TestCase
   % The impulsive fit:
   %   testFitsImpulsiveNoise: fit_impulsive_noise, on alpha-stable noise
   %                        mixed with known coefficients, reaches its
-  %                        threshold, and the loss on a new draw is less
-  %                        than half of that of the start value.
+  %                        threshold.  Noise that the test mixes from a new
+  %                        draw with the fitted coefficients has a loss
+  %                        below the threshold too, and far below that of
+  %                        the start value.
+  %   testWarnsAboveThreshold: when the loss stays above the threshold, the
+  %                        fit gives a warning and returns beta.
   %   testImpulsiveScaling: the scaling of the noise files of the library.
   %                        The pseudo-powers of the channels of the model
   %                        sum to M, the generated noise has these
@@ -67,12 +79,11 @@ classdef testNoise < matlab.unittest.TestCase
   %   testRejectsInvalidInputs: the two fits reject inputs that they cannot
   %                        use.
   %
-  % Other m-files required: fit_noise.m, noise_loss.m, lag_covariance.m,
-  %                         fit_impulsive_noise.m, impulsive_loss.m,
-  %                         covariation.m, mix_noise.m
+  % Other m-files required: fit_noise.m, fit_impulsive_noise.m
   %                         noisegen.m from uwa-channels/matlab (one test)
-  % Subfunctions: finite_differences, stable, array_model,
-  %               model_covariance, pseudo_power
+  % Subfunctions: short_fit, finite_differences, mix, lag_covariance,
+  %               covariation, model_covariance, stable,
+  %               impulsive_recording, array_model, pseudo_power
   % Toolbox required: None.
   % MAT-files required: None.
   %
@@ -95,57 +106,79 @@ classdef testNoise < matlab.unittest.TestCase
   methods (Test)
 
     function testLagCovariance(testCase)
-      x = randn(500, 3);
-      R = lag_covariance(x, 4);
-      testCase.verifySize(R, [3 3 5]);
+      x = randn(500, 3) .* [1 2 3] + 5;
+      [~, info] = fit_noise(x, 4, 1);
+      testCase.verifySize(info.Rbar, [3 3 5]);
+      testCase.verifyEqual(info.s, std(x).', 'RelTol', 1e-12);
       for d = [0 4]
-        c = cov(x(1+d:end, 2), x(1:end-d, 3));
-        testCase.verifyEqual(R(2, 3, d+1), c(1, 2), 'AbsTol', 1e-12);
+        c = cov(x(1+d:end, 2), x(1:end-d, 3)) / (info.s(2) * info.s(3));
+        testCase.verifyEqual(info.Rbar(2, 3, d+1), c(1, 2), 'AbsTol', 1e-12);
       end
     end
 
     function testLossIsItsDefinition(testCase)
-      M = 4; L = 5;
-      beta = randn(M, M, L+1);
-      Rbar = randn(M, M, L+1);
-      [f, ~, R] = noise_loss(beta, Rbar);
-
-      R_loops = zeros(M, M, L+1);
-      for i = 1:M
-        for j = 1:M
-          for d = 0:L
-            R_loops(i, j, d+1) = sum(beta(i, :, 1:end-d) .* beta(j, :, 1+d:end), 'all');
-          end
-        end
-      end
-      testCase.verifyEqual(R, R_loops, 'AbsTol', 1e-12);
-      testCase.verifyEqual(f, sum((Rbar - R_loops).^2, 'all'), 'RelTol', 1e-12);
+      [unscaled, info] = short_fit();
+      testCase.verifyEqual(model_covariance(unscaled), info.R, 'AbsTol', 1e-12);
+      testCase.verifyEqual(info.loss, sum((info.Rbar - info.R).^2, 'all'), 'RelTol', 1e-12);
     end
 
     function testLossGradient(testCase)
-      beta = randn(4, 4, 6);
-      Rbar = randn(4, 4, 6);
-      [~, g] = noise_loss(beta, Rbar);
-      expected = finite_differences(@(b) noise_loss(b, Rbar), beta);
-      testCase.verifyEqual(g, expected, 'AbsTol', 1e-6 * max(abs(g), [], 'all'));
+      [unscaled, info] = short_fit();
+      loss = @(b) sum((info.Rbar - model_covariance(b)).^2, 'all');
+      expected = finite_differences(loss, unscaled, 1e-6);
+      testCase.verifyEqual(info.gradient, expected, 'AbsTol', 1e-6 * max(abs(expected), [], 'all'));
     end
 
-    function testImpulsiveLossGradient(testCase)
-      M = 2; L = 2;
-      beta = 0.3 * randn(M, M, 2*L+1);
-      beta(:, :, L+1) = beta(:, :, L+1) + eye(M);
-      z = stable(RandStream('mt19937ar', 'Seed', 1), 1.7, 300 + 2*L + 1, M);
-      Vbar = 0.2 * randn(M, M, 2*L+1);
-      [~, g] = impulsive_loss(beta, z, Vbar);
-      expected = finite_differences(@(b) impulsive_loss(b, z, Vbar), beta);
-      testCase.verifyEqual(g, expected, 'AbsTol', 1e-6 * max(abs(g), [], 'all'));
+    function testCovariationIsItsDefinition(testCase)
+      [r, L, alpha] = impulsive_recording();
+      [~, info] = fit_impulsive_noise(r, L, alpha);
+
+      % The recording at unit scale
+      x = r - median(r, 1);
+      x = x ./ median(abs(x), 1);
+      T = size(x, 1);
+      testCase.verifySize(info.Vbar, [2 2 2*L+1]);
+      for d = [-2 0 1]
+        total = 0;
+        count = 0;
+        for n = 1:T
+          if n + d >= 1 && n + d <= T
+            total = total + x(n, 2) * sign(x(n+d, 1)) * sqrt(abs(x(n+d, 1)));
+            count = count + 1;
+          end
+        end
+        testCase.verifyEqual(info.Vbar(2, 1, L+1+d), total / count, 'AbsTol', 1e-12);
+      end
+      testCase.verifyEqual(info.loss, norm(info.V(:) - info.Vbar(:)), 'RelTol', 1e-12);
+    end
+
+    function testImpulsiveGradientSteps(testCase)
+      % A recording close to the start value
+      M = 2; L = 1; alpha = 1.7; seed = 1;
+      start = zeros(M, M, 2*L+1);
+      start(:, :, L+1) = eye(M);
+      r = mix(stable(RandStream('mt19937ar', 'Seed', 2), alpha, 2e5 + 2*L + 1, M), ...
+        start + 0.1 * randn(M, M, 2*L+1));
+      [beta, info] = fit_impulsive_noise(r, L, alpha, seed);
+      testCase.assertEqual(info.iterations, 1);
+
+      % The first draw of the fit: 50000 samples from the stream of the seed
+      z = stable(RandStream('mt19937ar', 'Seed', seed), alpha, 50000 + 2*L + 1, M);
+      loss = @(b) norm(reshape(covariation(mix(z, b), L) - info.Vbar, [], 1));
+      % The slope of sqrt(abs(y)) has no bound at zero, so the step of the
+      % differences is small
+      expected = start;
+      for step = 1:3
+        expected = expected - 0.01 * finite_differences(loss, expected, 1e-8);
+      end
+      testCase.verifyEqual(beta / info.scale, expected, 'AbsTol', 1e-6);
     end
 
     function testFitsGaussianNoise(testCase)
       M = 2; L = 3;
       truth = 0.3 * randn(M, M, L+1);
       truth(:, :, 1) = truth(:, :, 1) + eye(M);
-      r = mix_noise(randn(2e5 + L + 1, M), truth);
+      r = mix(randn(2e5 + L + 1, M), truth);
       [beta, info] = fit_noise(r, L);
 
       testCase.verifySize(beta, [M M L+1]);
@@ -153,60 +186,37 @@ classdef testNoise < matlab.unittest.TestCase
       testCase.verifyLessThan(info.loss, 1e-6 * info.loss0);
 
       % The model has unit mean power, and the recording does not
-      [~, ~, R] = noise_loss(beta, zeros(size(beta)));
       expected = lag_covariance(r, L);
       scale = trace(expected(:, :, 1)) / M;
-      testCase.verifyEqual(R * scale, expected, 'AbsTol', 1e-6 * scale);
+      testCase.verifyEqual(model_covariance(beta) * scale, expected, 'AbsTol', 1e-6 * scale);
     end
 
     function testFitsImpulsiveNoise(testCase)
-      M = 2; L = 2; alpha = 1.7;
-      stream = RandStream('mt19937ar', 'Seed', 2);
-      truth = 0.3 * randn(M, M, 2*L+1);
-      truth(:, :, L+1) = truth(:, :, L+1) + eye(M);
-      r = mix_noise(stable(stream, alpha, 2e5 + 2*L + 1, M), truth);
+      [r, L, alpha, stream] = impulsive_recording();
       [beta, info] = fit_impulsive_noise(r, L, alpha);
 
-      testCase.verifySize(beta, [M M 2*L+1]);
+      testCase.verifySize(beta, [2 2 2*L+1]);
       testCase.verifyLessThan(info.loss, 1.5);
 
-      z = stable(stream, alpha, 2e5 + 2*L + 1, M);
-      start = zeros(M, M, 2*L+1);
-      start(:, :, L+1) = eye(M);
-      testCase.verifyLessThan(impulsive_loss(beta / info.scale, z, info.Vbar), ...
-        0.5 * impulsive_loss(start, z, info.Vbar));
+      % The loss, as the test computes it for noise that it mixes itself
+      z = stable(stream, alpha, 1e6 + 2*L + 1, 2);
+      loss = @(b) norm(reshape(covariation(mix(z, b), L) - info.Vbar, [], 1));
+      start = zeros(2, 2, 2*L+1);
+      start(:, :, L+1) = eye(2);
+      testCase.verifyLessThan(loss(beta / info.scale), 1.5);
+      testCase.verifyLessThan(loss(beta / info.scale), 0.5 * loss(start));
     end
 
-    function testMixNoiseIsItsDefinition(testCase)
-      % The loops of rand of NoiseModels.jl
-      M = 3; K = 4; n = 20;
-      beta = randn(M, M, K);
-      z = randn(n + K, M);
-      expected = zeros(n, M);
-      for i = 1:M
-        for k = 1:n
-          expected(k, i) = sum(squeeze(beta(i, :, :)) .* z(k:k+K-1, :).', 'all');
-        end
-      end
-      testCase.verifyEqual(mix_noise(z, beta), expected, 'AbsTol', 1e-12);
-    end
-
-    function testCovariationIsItsDefinition(testCase)
-      T = 200; L = 2;
-      x = randn(T, 3);
-      V = covariation(x, L);
-      testCase.verifySize(V, [3 3 2*L+1]);
-      for d = [-2 0 1]
-        total = 0;
-        count = 0;
-        for n = 1:T
-          if n + d >= 1 && n + d <= T
-            total = total + x(n, 2) * sign(x(n+d, 3)) * sqrt(abs(x(n+d, 3)));
-            count = count + 1;
-          end
-        end
-        testCase.verifyEqual(V(2, 3, L+1+d), total / count, 'AbsTol', 1e-12);
-      end
+    function testWarnsAboveThreshold(testCase)
+      % Strong mixing over the receivers is far from the start value, and
+      % the steps of the fit are too few to reach the threshold
+      stream = RandStream('mt19937ar', 'Seed', 2);
+      r = stable(stream, 1.7, 1e5, 6) * (eye(6) + 3);
+      [beta, info] = testCase.verifyWarning(@() fit_impulsive_noise(r, 2, 1.7), ...
+        'fit_impulsive_noise:threshold');
+      testCase.verifyGreaterThanOrEqual(info.loss, 1.5);
+      testCase.verifyEqual(info.iterations, 10);
+      testCase.verifySize(beta, [6 6 5]);
     end
 
     function testGeneratedNoiseHasInputStatistics(testCase)
@@ -215,10 +225,10 @@ classdef testNoise < matlab.unittest.TestCase
       M = 3; L = 4; T = 4e5;
       truth = 0.3 * randn(M, M, L+1);
       truth(:, :, 1) = truth(:, :, 1) + eye(M);
-      r = 2.5 * mix_noise(randn(T + L + 1, M), truth);
+      r = 2.5 * mix(randn(T + L + 1, M), truth);
       beta = fit_noise(r, L);
 
-      generated = mix_noise(randn(T + L + 1, M), beta);
+      generated = mix(randn(T + L + 1, M), beta);
       testCase.verifyEqual(lag_covariance(generated, L), lag_covariance(r, L) / mean(var(r)), ...
         'AbsTol', 0.02);
     end
@@ -237,7 +247,7 @@ classdef testNoise < matlab.unittest.TestCase
       M = 4; L = 3;
       truth = 0.3 * randn(M, M, L+1);
       truth(:, :, 1) = truth(:, :, 1) + eye(M);
-      r = mix_noise(randn(2e5 + L + 1, M), truth) .* [1 3 0.5 2];
+      r = mix(randn(2e5 + L + 1, M), truth) .* [1 3 0.5 2];
       [beta, info] = fit_noise(r, L);
 
       power = sum(beta.^2, [2 3]);
@@ -253,7 +263,7 @@ classdef testNoise < matlab.unittest.TestCase
 
     function testIterations(testCase)
       [truth, ~, ~, ~, K] = array_model();
-      r = mix_noise(randn(5e4 + K, size(truth, 1)), truth);
+      r = mix(randn(5e4 + K, size(truth, 1)), truth);
 
       [~, few] = fit_noise(r, K-1, 3);
       [beta, many] = fit_noise(r, K-1);
@@ -266,7 +276,7 @@ classdef testNoise < matlab.unittest.TestCase
     function testRecoversArrayModel(testCase)
       [truth, Fs, fc, R, K] = array_model();
       M = size(truth, 1);
-      r = 3.7 * mix_noise(randn(2e5 + K, M), truth);
+      r = 3.7 * mix(randn(2e5 + K, M), truth);
       beta = fit_noise(r, K-1);
 
       % The power of each receiver, and the covariance between the
@@ -288,7 +298,7 @@ classdef testNoise < matlab.unittest.TestCase
     function testKeepsDirection(testCase)
       [i, j, k] = ndgrid(1:3, 1:3, 1:4);
       truth = cos(1.3*i + 0.7*j + 0.5*k) ./ k;
-      r = mix_noise(randn(4e5 + 4, 3), truth);
+      r = mix(randn(4e5 + 4, 3), truth);
       beta = fit_noise(r, 3);
 
       expected = model_covariance(truth) / (sum(truth.^2, 'all') / 3);
@@ -298,19 +308,15 @@ classdef testNoise < matlab.unittest.TestCase
     end
 
     function testImpulsiveScaling(testCase)
-      M = 2; L = 2; alpha = 1.7;
-      stream = RandStream('mt19937ar', 'Seed', 2);
-      truth = 0.3 * randn(M, M, 2*L+1);
-      truth(:, :, L+1) = truth(:, :, L+1) + eye(M);
-      r = mix_noise(stable(stream, alpha, 2e5 + 2*L + 1, M), truth);
+      [r, L, alpha, stream] = impulsive_recording();
       beta = fit_impulsive_noise(r, L, alpha);
 
       power = sum(abs(beta).^alpha, [2 3]).^(2/alpha);
-      testCase.verifyEqual(sum(power), M, 'RelTol', 1e-12);
+      testCase.verifyEqual(sum(power), 2, 'RelTol', 1e-12);
 
       % Sources of pseudo-power 1 have the scale 1/sqrt(2).  noisegen draws
       % such sources, and the noise then has the pseudo-powers above.
-      w = mix_noise(stable(stream, alpha, 4e5 + 2*L + 1, M) / sqrt(2), beta);
+      w = mix(stable(stream, alpha, 4e5 + 2*L + 1, 2) / sqrt(2), beta);
       measured = [pseudo_power(w(:, 1), alpha); pseudo_power(w(:, 2), alpha)];
       testCase.verifyEqual(measured, power, 'RelTol', 0.02);
 
@@ -319,11 +325,7 @@ classdef testNoise < matlab.unittest.TestCase
     end
 
     function testImpulsiveSeed(testCase)
-      M = 2; L = 2; alpha = 1.7;
-      stream = RandStream('mt19937ar', 'Seed', 2);
-      truth = 0.3 * randn(M, M, 2*L+1);
-      truth(:, :, L+1) = truth(:, :, L+1) + eye(M);
-      r = mix_noise(stable(stream, alpha, 2e5 + 2*L + 1, M), truth);
+      [r, L, alpha] = impulsive_recording();
 
       beta = fit_impulsive_noise(r, L, alpha);
       testCase.verifyEqual(fit_impulsive_noise(r, L, alpha, 1), beta);
@@ -337,7 +339,7 @@ classdef testNoise < matlab.unittest.TestCase
       % Gaussian noise of an array
       [truth, Fs, fc, R, K] = array_model();
       M = size(truth, 1);
-      r = 3.7 * mix_noise(randn(2e5 + K, M), truth);
+      r = 3.7 * mix(randn(2e5 + K, M), truth);
       noise = struct('alpha', 2, 'beta', fit_noise(r, K-1), 'Fs', Fs, 'fc', fc, 'R', R, 'version', 1);
       expected = lag_covariance(r, K-1) / mean(var(r));
 
@@ -348,11 +350,8 @@ classdef testNoise < matlab.unittest.TestCase
       testCase.verifyEqual(lag_covariance(w, K-1), expected([5 2], [5 2], :), 'AbsTol', 0.03);
 
       % Impulsive noise
-      M = 2; L = 2; alpha = 1.7;
-      stream = RandStream('mt19937ar', 'Seed', 2);
-      truth = 0.3 * randn(M, M, 2*L+1);
-      truth(:, :, L+1) = truth(:, :, L+1) + eye(M);
-      r = mix_noise(stable(stream, alpha, 2e5 + 2*L + 1, M), truth);
+      [r, L, alpha] = impulsive_recording();
+      M = 2;
       noise = struct('alpha', alpha, 'beta', fit_impulsive_noise(r, L, alpha), 'Fs', Fs, 'fc', fc, ...
         'R', R, 'version', 1);
 
@@ -381,10 +380,22 @@ classdef testNoise < matlab.unittest.TestCase
 end
 
 
-function g = finite_differences(f, x)
-% Gradient of the scalar function f at x, from central differences
+function [unscaled, info] = short_fit()
+% A fit of three iterations, which stops far from the minimum.  beta of
+% fit_noise is the model at the scale of Rbar with the channel i multiplied
+% by kappa * s(i), and its powers sum to M.  unscaled is that model.
+M = 4; L = 5;
+truth = 0.3 * randn(M, M, L+1);
+truth(:, :, 1) = truth(:, :, 1) + eye(M);
+r = mix(randn(2e4 + L + 1, M), truth) .* [1 3 0.5 2];
+[beta, info] = fit_noise(r, L, 3);
+kappa = sqrt(M / sum(info.s.^2 .* diag(info.R(:, :, 1))));
+unscaled = beta ./ (kappa * info.s);
+end
+
+function g = finite_differences(f, x, h)
+% Gradient of the scalar function f at x, from central differences of step h
 g = zeros(size(x));
-h = 1e-6;
 for n = 1:numel(x)
   up = x; up(n) = up(n) + h;
   down = x; down(n) = down(n) - h;
@@ -392,12 +403,68 @@ for n = 1:numel(x)
 end
 end
 
+function x = mix(z, beta)
+% The noise of a model from the white noise z, by the definition of the
+% model: x(n, i) = sum over j, k of beta(i, j, k) * z(n+k-1, j)
+n = size(z, 1) - size(beta, 3);
+x = zeros(n, size(beta, 1));
+for k = 1:size(beta, 3)
+  x = x + z(k:k+n-1, :) * beta(:, :, k).';
+end
+end
+
+function R = lag_covariance(x, maxlag)
+% Covariance of x(n+d, i) and x(n, j) at the lags d = 0 to maxlag
+M = size(x, 2);
+R = zeros(M, M, maxlag + 1);
+for d = 0:maxlag
+  c = cov([x(1+d:end, :), x(1:end-d, :)]);
+  R(:, :, d+1) = c(1:M, M+1:end);
+end
+end
+
+function V = covariation(x, maxlag)
+% Mean over n of x(n, i) * s(x(n+d, j)), with s(y) = sign(y) * sqrt(abs(y)),
+% at the lags d = -maxlag to maxlag
+s = sign(x) .* sqrt(abs(x));
+T = size(x, 1);
+V = zeros(size(x, 2), size(x, 2), 2*maxlag + 1);
+for d = -maxlag:maxlag
+  n = max(1, 1 - d):min(T, T - d);
+  V(:, :, maxlag + 1 + d) = x(n, :).' * s(n + d, :) / numel(n);
+end
+end
+
+function R = model_covariance(beta)
+% Covariance between the channels of the noise of a Gaussian model at the
+% lags 0 to maxlag, written as the loops of NoiseModels.jl
+[M, ~, K] = size(beta);
+R = zeros(M, M, K);
+for i = 1:M
+  for j = 1:M
+    for d = 0:K-1
+      R(i, j, d+1) = sum(beta(i, :, 1:end-d) .* beta(j, :, 1+d:end), 'all');
+    end
+  end
+end
+end
 
 function z = stable(stream, alpha, n, m)
 % Symmetric alpha-stable variates of scale 1 (Chambers, Mallows and Stuck)
 v = pi * (rand(stream, n, m) - 0.5);
 w = -log(rand(stream, n, m));
 z = sin(alpha*v) ./ cos(v).^(1/alpha) .* (cos((1 - alpha)*v) ./ w).^((1 - alpha)/alpha);
+end
+
+function [r, L, alpha, stream] = impulsive_recording()
+% Alpha-stable noise on two channels, mixed with known coefficients over
+% the lags -L to L, and the stream of its random numbers
+L = 2;
+alpha = 1.7;
+stream = RandStream('mt19937ar', 'Seed', 2);
+truth = 0.3 * randn(2, 2, 2*L+1);
+truth(:, :, L+1) = truth(:, :, L+1) + eye(2);
+r = mix(stable(stream, alpha, 2e5 + 2*L + 1, 2), truth);
 end
 
 function [beta, Fs, fc, R, K] = array_model()
@@ -425,12 +492,6 @@ for i = 1:M
 end
 power = 1 + 0.2 * linspace(-1, 1, M).';
 beta = beta .* sqrt(power ./ sum(beta.^2, [2 3]));
-end
-
-function R = model_covariance(beta)
-% Covariance between the channels of the noise of a Gaussian model at the
-% lags 0 to maxlag
-[~, ~, R] = noise_loss(beta, zeros(size(beta)));
 end
 
 function p = pseudo_power(x, alpha)

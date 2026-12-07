@@ -1,27 +1,27 @@
 # Underwater Acoustic Channel Toolbox — Channel and Noise Estimation Scripts
 
-[![Generic badge](https://img.shields.io/badge/MATLAB-R2021a-BLUE.svg)](https://shields.io/) with [Signal Processing Toolbox™](https://www.mathworks.com/products/signal.html) or [![Generic badge](https://img.shields.io/badge/Octave-9.0-BLUE.svg)](https://shields.io) with the [signal](https://gnu-octave.github.io/packages/signal/) and [statistics](https://gnu-octave.github.io/packages/statistics/) packages.
+[![Generic badge](https://img.shields.io/badge/MATLAB-R2021a-BLUE.svg)](https://shields.io/) with [Signal Processing Toolbox™](https://www.mathworks.com/products/signal.html).
 
-This MATLAB®/Octave toolbox estimates underwater acoustic channels from single-carrier recordings and visualizes the results.  It also fits the noise models of the library to noise recordings; that part needs MATLAB and no toolbox.
+This MATLAB® toolbox estimates underwater acoustic channels from single-carrier recordings and visualizes the results.  It also fits the noise models of the library to noise recordings; that part needs no toolbox.
 
 Please report bugs and suggest enhancements by [creating a new issue](https://github.com/uwa-channels/estimate/issues). We welcome your feedback.
 
 ## Quick start
 
-Clone the repository, and then, from its root folder in MATLAB or Octave, run:
+Clone the repository, and then, from its root folder in MATLAB, run:
 
 ```matlab
 install
 example_estimate
 ```
 
-`install` adds `src` and `examples` to the search path and saves the path, so you only need to run it once.  `example_estimate` generates a BPSK signal, passes it through a synthetic multipath channel with Doppler, estimates the time-varying impulse response, saves it in the library format, and plots the results.  `example_noise` does the same for the noise models: it makes Gaussian and impulsive noise from known coefficients, fits the two models, saves them in the library format, and plots the statistics of the input and of the models.
+`install` adds `src` and `examples` to the search path and saves the path, so you only need to run it once.  `example_estimate` generates a BPSK signal, passes it through a synthetic multipath channel with Doppler, estimates the time-varying impulse response, saves it in the library format, and plots the results.  `example_noise` does the same for the noise models: it makes Gaussian and impulsive noise that is colored in time and over the receivers, fits the two models, saves them in the library format, and plots the statistics of the input and of the models.
 
 ## Layout
 
 | Folder | Contents |
 |--------|----------|
-| `src/` | The functions.  Channels: `est.m` and `plots.m`.  Noise: `fit_noise.m`, `fit_impulsive_noise.m`, and the functions they call. |
+| `src/` | The four functions.  Channels: `est.m` and `plots.m`.  Noise: `fit_noise.m` and `fit_impulsive_noise.m`. |
 | `examples/` | `example_estimate.m`, the end-to-end example of a channel, and `example_noise.m`, that of the noise models. |
 | `tests/` | `testEst.m`, which estimates known channels and checks the results, and `testNoise.m`, which fits noise made from known coefficients. |
 
@@ -32,7 +32,7 @@ addpath('src', 'tests');
 results = runtests('tests')
 ```
 
-The tests send a known BPSK sequence through a known multipath channel with LMS and RLS, with and without Doppler, and check that `h_hat` matches the impulse response that channel must produce.  They also check the PLL phase and delay drift, the output sizes, the normalization of `h_hat`, and the input checks.  The noise tests mix white Gaussian and alpha-stable noise with known coefficients and check that the fits recover the statistics of that noise; they also check the gradients of the two losses against finite differences, the scaling of the models, and the input checks.  Three tests replay the estimated channel with `replay` from [uwa-channels/matlab](https://github.com/uwa-channels/matlab).  One checks the power of the output.  Two compare the replay of a probe with the output of the true channel: at a steady speed, and at speeds that grow, fall and sway, with and without delay tracking.  With the sway, the comparison fails when the phase is not aligned with `h_hat`.  One more test generates noise from the fitted models with `noisegen` from that toolbox.  These tests are skipped when the two functions are not on the path.  CI runs them on R2021a and on the latest MATLAB release.
+The tests send a known BPSK sequence through a known multipath channel with LMS and RLS, with and without Doppler, and check that `h_hat` matches the impulse response that channel must produce.  They also check the PLL phase and delay drift, the output sizes, the normalization of `h_hat`, and the input checks.  The noise tests mix white Gaussian and alpha-stable noise with known coefficients and check that the fits recover the statistics of that noise; they also check the statistics, the losses and the gradients of the two fits against their definitions and against finite differences, the scaling of the models, and the input checks.  Three tests replay the estimated channel with `replay` from [uwa-channels/matlab](https://github.com/uwa-channels/matlab).  One checks the power of the output.  Two compare the replay of a probe with the output of the true channel: at a steady speed, and at speeds that grow, fall and sway at 3 m/s², with and without delay tracking.  With a speed that changes, the comparison fails when the phase is not aligned with `h_hat`.  One more test generates noise from the fitted models with `noisegen` from that toolbox.  These tests are skipped when the two functions are not on the path.  CI runs them on R2021a and on the latest MATLAB release.
 
 ## Functions
 
@@ -42,8 +42,6 @@ The tests send a known BPSK sequence through a known multipath channel with LMS 
 | `src/plots.m` | Visualization of the estimated channel: time-varying IR, Doppler-delay scattering function, delay-angle (broadband beamforming), multipath intensity profile, PLL phase, and estimation parameters. |
 | `src/fit_noise.m` | Mixing coefficients of the Gaussian noise model, from a noise recording. |
 | `src/fit_impulsive_noise.m` | Mixing coefficients of the impulsive (symmetric alpha-stable) noise model, from a noise recording. |
-| `src/noise_loss.m`, `src/lag_covariance.m` | The loss of the Gaussian fit with its gradient, and the covariance between the channels at each lag. |
-| `src/impulsive_loss.m`, `src/covariation.m`, `src/mix_noise.m` | The loss of the impulsive fit with its gradient, the covariation between the channels at each lag, and the mixing of white noise with the coefficients. |
 
 ## Output format
 
@@ -146,7 +144,9 @@ Both fits scale `beta` as the noise files of the library are scaled: the powers 
 
 `example_noise` shows both fits on synthetic noise.
 
-The two fits are inspired by [NoiseModels.jl](https://github.com/org-arl/NoiseModels.jl), the Julia package of Mandar Chitre for generative noise models.  The Gaussian fit follows M. Chitre, "Generating multichannel colored noise for underwater acoustic simulations," UComms 2024, and the `GaussianNoiseModel` of that package: the same scaling of the channels, the same loss, and the same start value.  Its optimizer is a translation of the L-BFGS method of Optim.jl and of the line search of LineSearches.jl; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) has the licenses of the three packages.  With the default 100 iterations, `fit_noise` gives the `beta` of the Gaussian noise files of the library from the same recording.  The impulsive fit follows M. Chitre, "Generating multichannel colored impulsive noise" (under review).  It draws random numbers, so its `beta` depends on the seed.
+The two fits are inspired by [NoiseModels.jl](https://github.com/org-arl/NoiseModels.jl), the Julia package of Mandar Chitre for generative noise models.  The Gaussian fit follows M. Chitre, "Generating multichannel colored noise for underwater acoustic simulations," UComms 2024, and the `GaussianNoiseModel` of that package: the same scaling of the channels, the same loss, and the same start value.  Its optimizer is a translation of the L-BFGS method of Optim.jl and of the line search of LineSearches.jl; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) has the licenses of the three packages.  With the default 100 iterations, `fit_noise` gives the `beta` of the Gaussian noise files of the library from the same recording.  The impulsive fit follows M. Chitre, "Generating multichannel colored impulsive noise" (under review).  It draws random numbers, so its `beta` depends on the seed.  When the loss is still above the threshold of the fit after the last draw, it returns that `beta` with a warning.  With some seeds the fit diverges, and the loss is then far above the threshold; use another seed.
+
+Each fit also returns a struct with its details.  It has the statistic that the fit matches, of the recording and of the model: the covariance between the receivers at each lag for `fit_noise` (`Rbar`, `R`), and the covariation for `fit_impulsive_noise` (`Vbar`, `V`).
 
 ## License
 The license is available in the [LICENSE](LICENSE) file within this repository.

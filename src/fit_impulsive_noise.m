@@ -22,43 +22,56 @@ function [beta, info] = fit_impulsive_noise(r, maxlag, alpha, seed)
 % The fit is inspired by NoiseModels.jl, the Julia package of Mandar Chitre
 % (https://github.com/org-arl/NoiseModels.jl), which has the Gaussian
 % model.  The method is that of M. Chitre, "Generating multichannel colored
-% impulsive noise" (under review).  The fit moves BETA down the gradient of
-% impulsive_loss on draws of z, until the loss on a large draw is below a
-% threshold.  The steps and their constants are those of the fit that made
-% the impulsive noise file (red_noise) of Zenodo record 21287414.  The
+% impulsive noise" (under review).  The statistic of the fit is the
+% covariation: for the channels i and j and the lag d, the mean over n of
+% x(n, i) * s(x(n+d, j)), with s(y) = sign(y) * sqrt(abs(y)).  For
+% impulsive noise it takes the place of the covariance, which does not
+% exist.  The loss is the norm of the difference between the covariation
+% of the model noise and that of the recording.  The fit moves BETA down
+% the gradient of the loss on draws of z, until the loss on a large draw is
+% below a threshold, for 10 draws at most.  The steps and their constants
+% are those of the fit that made the impulsive noise file (red_noise) of
+% Zenodo record 21287414.  As in that fit, the recording is brought to
+% unit scale first (each channel has its median removed and is divided by
+% its median absolute value), and z has the scale 1.  That fit did not
+% scale BETA at the end; the published file has the scaling above.  The
 % draws are random, so BETA depends on SEED and on the random number
 % generator, and it is not equal to the published BETA, which is from other
-% draws.  With some seeds the fit does not reach the threshold, which is an
-% error.
+% draws.  When the loss is still above the threshold after the last draw,
+% the fit returns that BETA with a warning.  With some seeds the fit
+% diverges, and the loss is then far above the threshold; use another seed.
 %
 % Inputs:
 %    r                   - Noise recording (num_samples-by-M).
 %    maxlag              - Largest lag of the model [samples].
 %    alpha               - Characteristic exponent of the noise, above 1.5
-%                          and below 2.  The covariation of covariation.m
-%                          does not exist at 1.5 and below.
+%                          and below 2.  The covariation of the fit does
+%                          not exist at 1.5 and below.
 %    seed                - Seed of the random number generator (default 1).
 %
 % Outputs:
 %    beta                - Mixing coefficients (M-by-M-by-2*maxlag+1).
 %    info                - Struct with details of the fit:
-%      .loss             - impulsive_loss on the large draw.
+%      .loss             - The loss on the large draw, norm(V - Vbar).
 %      .iterations       - Training draws used.
 %      .scale            - Factor that scaled beta at the end.  beta/scale
 %                          generates noise at the unit scale of Vbar.
 %      .Vbar             - Covariation of the recording at unit scale
-%                          (see covariation.m).
+%                          (M-by-M-by-2*maxlag+1).  The lag d is at
+%                          Vbar(:, :, maxlag+1+d).
+%      .V                - Covariation of the noise of the model on the
+%                          large draw, at that scale.
 %
 % Example:
 %    r = randn(1e5, 2) ./ sqrt(-log(rand(1e5, 2)));   % heavy tails
 %    beta = fit_impulsive_noise(r, 2, 1.7);
 %
-% Other m-files required: covariation.m, impulsive_loss.m, mix_noise.m
-% Subfunctions: stable
+% Other m-files required: None.
+% Subfunctions: covariation, impulsive_loss, mix, stable
 % Toolbox required: None.
 % MAT-files required: None.
 %
-% See also: fit_noise.m, impulsive_loss.m
+% See also: fit_noise.m
 %
 % Author: Zhengnan Li, Claude (Fable 5.2)
 % Email : uwa-channels@ofdm.link
@@ -101,15 +114,18 @@ beta(:, :, maxlag + 1) = eye(M);
 for iteration = 1:rounds
   z = stable(stream, alpha, K + taps, M);
   for step = 1:steps
-    [~, g] = impulsive_loss(beta, z, Vbar);
+    [~, ~, g] = impulsive_loss(beta, z, Vbar);
     beta = beta - eta * g;
   end
-  loss = impulsive_loss(beta, stable(stream, alpha, n_check + taps, M), Vbar);
+  [loss, V] = impulsive_loss(beta, stable(stream, alpha, n_check + taps, M), Vbar);
   if loss < theta
     break
   end
 end
-assert(loss < theta, 'The fit did not reach the threshold (loss %.3g). Use another seed.', loss);
+if loss >= theta
+  warning('fit_impulsive_noise:threshold', ...
+    'The loss is %.3g after %d draws, above the threshold of %.3g.', loss, rounds, theta);
+end
 
 % Scale BETA as the noise files of the library are scaled: the
 % pseudo-powers of the M channels sum to M.  noisegen draws sources of
@@ -118,9 +134,65 @@ assert(loss < theta, 'The fit did not reach the threshold (loss %.3g). Use anoth
 scale = sqrt(M / sum(sum(abs(beta).^alpha, [2 3]).^(2/alpha)));
 beta = beta * scale;
 
-info = struct('loss', loss, 'iterations', iteration, 'scale', scale, 'Vbar', Vbar);
+info = struct('loss', loss, 'iterations', iteration, 'scale', scale, 'Vbar', Vbar, 'V', V);
 
 end
+
+
+function V = covariation(x, maxlag)
+% Covariation of every pair of channels of x at the lags -maxlag to maxlag:
+% V(i, j, maxlag+1+d) is the mean over n of x(n, i) * s(x(n+d, j)), with
+% s(y) = sign(y) * sqrt(abs(y)).
+s = sign(x) .* sqrt(abs(x));
+[T, M] = size(x);
+V = zeros(M, M, 2*maxlag + 1);
+for d = -maxlag:maxlag
+  n = (1 + max(-d, 0)):(T - max(d, 0));
+  V(:, :, maxlag + 1 + d) = x(n, :).' * s(n + d, :) / numel(n);
+end
+end
+
+
+function [f, V, g] = impulsive_loss(beta, z, Vbar)
+% Loss f of the fit for the white noise z: the norm of the difference
+% between the covariation V of z mixed with beta and Vbar.  g is the
+% gradient of f with respect to beta, in closed form.
+maxlag = (size(Vbar, 3) - 1) / 2;
+x = mix(z, beta);
+T = size(x, 1);
+V = covariation(x, maxlag);
+D = V - Vbar;
+f = sqrt(sum(D.^2, 'all'));
+
+if nargout > 2
+  s = sign(x) .* sqrt(abs(x));
+  first = zeros(size(x));     % Through x(n, i), the first factor of the covariation
+  second = zeros(size(x));    % Through x(n+d, j), the argument of s
+  for d = -maxlag:maxlag
+    n = (1 + max(-d, 0)):(T - max(d, 0));
+    W = D(:, :, maxlag + 1 + d) / (f * numel(n));
+    first(n, :) = first(n, :) + s(n + d, :) * W.';
+    second(n + d, :) = second(n + d, :) + x(n, :) * W;
+  end
+  gx = first + second .* (0.5 ./ sqrt(abs(x)));    % 0.5/sqrt(abs(y)) is the derivative of s
+  g = zeros(size(beta));
+  for k = 1:size(beta, 3)
+    g(:, :, k) = gx.' * z(k:k+T-1, :);
+  end
+end
+end
+
+
+function x = mix(z, beta)
+% The noise of the model from the white noise z, as noisegen makes it:
+% x(n, i) = sum over j, k of beta(i, j, k) * z(n+k-1, j)
+n = size(z, 1) - size(beta, 3);
+x = zeros(n, size(beta, 1));
+for k = 1:size(beta, 3)
+  x = x + z(k:k+n-1, :) * beta(:, :, k).';
+end
+end
+
 
 function z = stable(stream, alpha, n, m)
 % Symmetric alpha-stable variates of scale 1 (Chambers, Mallows and Stuck)

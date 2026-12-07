@@ -1,5 +1,5 @@
 function install()
-%INSTALL Adds this toolbox to the MATLAB or Octave search path permanently.
+%INSTALL Adds this toolbox to the MATLAB search path permanently.
 %
 % Run INSTALL once from the root of a cloned or downloaded copy of this
 % repository.  It adds the src and examples folders to the search path and

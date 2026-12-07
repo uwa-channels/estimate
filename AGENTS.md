@@ -8,10 +8,11 @@ the scripts do and for the output format.
 - `src/est.m` estimates the channel.  Its help block documents every field of
   `data` and `params`.
 - `src/plots.m` plots an estimated or a saved channel.
-- `src/fit_noise.m` fits the Gaussian noise model to a noise recording.  It
-  calls `noise_loss.m` and `lag_covariance.m`.
-- `src/fit_impulsive_noise.m` fits the impulsive noise model.  It calls
-  `impulsive_loss.m`, `covariation.m` and `mix_noise.m`.
+- `src/fit_noise.m` fits the Gaussian noise model to a noise recording.
+- `src/fit_impulsive_noise.m` fits the impulsive noise model.
+- A function that only one of these four files uses is a local function of
+  that file.  Do not give it a file of its own.  A test reaches it through
+  the outputs of the public function (`info` of the two fits).
 - `examples/example_estimate.m` is the end-to-end example: it makes a
   synthetic channel, estimates it, saves it in the library format, and plots
   it.
@@ -25,7 +26,6 @@ the scripts do and for the output format.
 
 ```bash
 matlab -batch "addpath('src', 'examples'); example_estimate"
-octave --eval "pkg load signal statistics; addpath('src', 'examples'); example_estimate"
 matlab -batch "addpath('src', 'examples'); example_noise"
 ```
 
@@ -41,8 +41,7 @@ named `matlab` next to this one.  `testNoisegenRoundTrip` needs `noisegen.m`
 from the same toolbox.  Without it, these tests are skipped.  Use the current
 release of that toolbox: with an old `replay.m` these tests fail with an index
 error.  CI (`.github/workflows/ci.yml`) runs the suite on R2021a and on the
-latest release, so keep the code working on R2021a.  The tests do not run in
-Octave, which lacks `matlab.unittest`.
+latest release, so keep the code working on R2021a.
 
 The tests compare `h_hat` with the impulse response the simulated channel
 must produce.  If a change makes them fail, find out why before you change a
@@ -67,8 +66,12 @@ powers of the M channels of the generated noise sum to M (the pseudo-powers,
 for impulsive noise).  `testGaussianScaling` and `testImpulsiveScaling` check
 this.  Do not change the scaling.
 
-The noise functions use `pagemtimes` and `RandStream`, so they need MATLAB;
-they are not tested in Octave.
+The impulsive fit follows the fit that made the published file: the
+recording at unit scale (median 0, median absolute value 1 for each channel),
+sources of scale 1, 3 steps of 0.01 on each draw of 50000 samples, and at most
+10 draws, until the loss on 1e6 samples is below 1.5.  That fit did not scale
+`beta` at the end and did not stop with an error above the threshold.
+`testImpulsiveGradientSteps` depends on these constants.
 
 ## File format
 

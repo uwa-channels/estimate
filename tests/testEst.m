@@ -34,10 +34,12 @@ classdef testEst < matlab.unittest.TestCase
   %                        the receiver is steady, grows from rest, falls to
   %                        rest, or sways, with delay tracking (phi_hat) and
   %                        without it (theta_hat), early and late in the
-  %                        record.  With the sway, a phase that is not
-  %                        aligned with h_hat gives a replay far from the
-  %                        truth; a steady speed cannot show that.  Skipped
-  %                        when replay is not on the path.
+  %                        record.  The speed changes at 3 m/s^2, up to
+  %                        1.5 m/s on the ramps.  With a speed that
+  %                        changes, a phase that is not aligned with h_hat
+  %                        gives a replay far from the truth; a steady
+  %                        speed cannot show that.  Skipped when replay is
+  %                        not on the path.
   %   testRejectsInvalidInputs, testPlots.
   %
   % Only LMS (optim 1) and RLS (optim 2) are tested.  The PLL gains are
@@ -416,16 +418,14 @@ classdef testEst < matlab.unittest.TestCase
       first = params.K_2 * params.nsd + (ceil(2 * K * params.nst) - 1) * params.nsd / params.nst;
       sent = @(start) (first + start - 2 + params.K_1 * params.nsd) / fs_delay;
 
-      % The estimate follows a steady speed best.  A sway costs it more,
-      % and without delay tracking the taps have to follow the drift too.
-      % Each threshold sits a few dB above what correct code measures.
-      limit = -28;
-      if strcmp(motion, 'varying')
-        limit = -22;
-      end
-      if ~tracking
-        limit = limit + 5;
-      end
+      % The estimate follows a steady speed best.  A change of the speed
+      % costs it more.  Without delay tracking the taps have to follow the
+      % drift too, which costs the most on the ramps, at up to 1.5 m/s.
+      % Each threshold sits 3 to 6 dB above what correct code measures.
+      % The first is with delay tracking and the second without it.
+      limits = struct('steady', [-28, -23], 'accelerating', [-26, -17], ...
+        'decelerating', [-26, -17], 'varying', [-22, -17]);
+      limit = limits.(motion)(2 - tracking);
 
       % Early in the record and late in it, with room for the drift during
       % the replay.
@@ -575,21 +575,30 @@ end
 
 
 function delay = drift_of(motion, t)
-% The delay drift [s] at the times T [s] of a receiver that recedes at
-% 0.75 m/s, which is 5e-4 of the speed of sound: steadily; from rest at a
-% constant acceleration that reaches that speed after 6 s; from that speed
-% at a constant deceleration that ends at rest after 6 s; or steadily with
-% a sway of 0.94 m/s every 2 s.
+% The delay drift [s] at the times T [s] of a receiver that recedes.  Its
+% speed is steady at 0.75 m/s, which is 5e-4 of the speed of sound; grows
+% from rest to 1.5 m/s in the half second after 3.5 s; falls from 1.5 m/s to
+% rest in the half second after 0.8 s; or sways around 0.75 m/s with a
+% period of 2 s, from -0.2 to 1.7 m/s.  The speed changes at 3 m/s^2, which
+% is 2e-3 of the speed of sound per second, and so does the sway at its
+% fastest.  Each ramp is in the second of a replay that the test compares:
+% the first replay for the fall, and the last one for the growth, so that
+% the delay stays in the taps of an estimate without delay tracking.
 rate = 5e-4;
+acceleration = 2e-3;
+top = 1e-3;
+ramp = @(start) min(max(t - start, 0), top / acceleration);    % Time on the ramp from START
 switch motion
   case 'steady'
     delay = rate * t;
   case 'accelerating'
-    delay = rate * t.^2 / 12;
+    start = 3.5;
+    delay = acceleration * ramp(start).^2 / 2 + top * max(t - start - top / acceleration, 0);
   case 'decelerating'
-    delay = rate * (t - t.^2 / 12);
+    start = 0.8;
+    delay = top * (min(t, start) + ramp(start)) - acceleration * ramp(start).^2 / 2;
   case 'varying'
-    delay = rate * t + 2e-4 * (1 - cos(pi * t));
+    delay = rate * t + acceleration / pi^2 * (1 - cos(pi * t));
 end
 end
 

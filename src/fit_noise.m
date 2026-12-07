@@ -18,7 +18,8 @@ function [beta, info] = fit_noise(r, maxlag, maxiters)
 % simulations," UComms 2024, as the GaussianNoiseModel of that package
 % implements it: divide each channel by its standard deviation, estimate
 % the covariance between the channels at the lags 0 to MAXLAG, and minimize
-% noise_loss from BETA(i, i, 1) = 1 with L-BFGS.
+% the squared error between it and the covariance of the model, from
+% BETA(i, i, 1) = 1, with L-BFGS.
 %
 % The Gaussian noise files of Zenodo record 21287414 were fitted in Julia
 % with the L-BFGS of Optim.jl, stopped after 100 iterations.  That fit
@@ -37,22 +38,30 @@ function [beta, info] = fit_noise(r, maxlag, maxiters)
 %    beta                - Mixing coefficients (M-by-M-by-maxlag+1).
 %    info                - Struct with details of the fit:
 %      .s                - Standard deviation of each channel (M-by-1).
-%      .Rbar             - Lag covariance of the recording with each
-%                          channel divided by s (see lag_covariance.m).
-%      .loss0, .loss     - noise_loss for Rbar at the start and at the end.
+%      .Rbar             - Covariance between the channels of the
+%                          recording, each divided by s, at the lags 0 to
+%                          maxlag (M-by-M-by-maxlag+1).  Rbar(i, j, d+1)
+%                          is the covariance of channel i at the sample
+%                          n+d and channel j at the sample n.
+%      .R                - The same covariance of the model, at that scale.
+%      .loss0, .loss     - The loss sum((Rbar - R).^2, 'all') at the start
+%                          and at the end.
+%      .gradient         - Gradient of the loss at the end, with respect
+%                          to the coefficients at the scale of Rbar.  It
+%                          is zero where the fit has converged.
 %      .iterations       - L-BFGS iterations done.
-%      .evaluations      - Evaluations of noise_loss.
+%      .evaluations      - Evaluations of the loss.
 %
 % Example:
-%    r = mix_noise(randn(1e5 + 8, 2), 0.3 * randn(2, 2, 8));
+%    r = filter([1 0.5], 1, randn(1e5, 2)) * [1 0.3; 0 1];
 %    beta = fit_noise(r, 7);
 %
-% Other m-files required: lag_covariance.m, noise_loss.m
-% Subfunctions: lbfgs, hagerzhang
+% Other m-files required: None.
+% Subfunctions: lag_covariance, noise_loss, lbfgs, hagerzhang
 % Toolbox required: None.
 % MAT-files required: None.
 %
-% See also: fit_impulsive_noise.m, noise_loss.m
+% See also: fit_impulsive_noise.m
 %
 % Author: Zhengnan Li, Claude (Fable 5.2)
 % Email : uwa-channels@ofdm.link
@@ -81,15 +90,57 @@ Rbar = lag_covariance(x, maxlag);
 beta = zeros(M, M, maxlag + 1);
 beta(:, :, 1) = eye(M);
 [beta, info] = lbfgs(@(b) noise_loss(b, Rbar), beta, maxiters);
+info.s = s;
+info.Rbar = Rbar;
+[~, info.gradient, info.R] = noise_loss(beta, Rbar);
 
 % Undo the division by s, then scale the channel
 % powers s(i)^2 * sum(beta(i, :, :).^2) together to a sum of M.
 kappa = sqrt(M / sum(s.^2 .* sum(beta.^2, [2 3])));
 beta = beta .* (kappa * s);
 
-info.s = s;
-info.Rbar = Rbar;
+end
 
+
+function R = lag_covariance(x, maxlag)
+% Sample covariance of every pair of channels of x at the lags 0 to maxlag:
+% R(i, j, d+1) is the covariance of x(1+d:end, i) and x(1:end-d, j).  Each
+% of the two slices has its own mean removed, and the sum is divided by the
+% number of samples minus one.
+[T, M] = size(x);
+R = zeros(M, M, maxlag + 1);
+for d = 0:maxlag
+  a = x(1+d:end, :);
+  b = x(1:end-d, :);
+  n = T - d;
+  R(:, :, d+1) = (a.' * b - n * mean(a, 1).' * mean(b, 1)) / (n - 1);
+end
+end
+
+
+function [f, g, R] = noise_loss(beta, Rbar)
+% Loss of the Gaussian noise model of NoiseModels.jl, its gradient g with
+% respect to beta, and the lag covariance R of the model:
+%   f = sum over i, j, d of (Rbar(i, j, d+1) - R(i, j, d+1))^2, with
+%   R(i, j, d+1) = sum over k, l of beta(i, k, l) * beta(j, k, l+d).
+% R is the lag covariance (see lag_covariance) of the noise that noisegen
+% makes from beta.  The sums over the lags are correlations, computed here
+% with FFTs, and the gradient is in closed form:
+%   g(a, b, m) = -2 * sum over j, d of E(a, j, d) * beta(j, b, m+d)
+%                -2 * sum over i, d of E(i, a, d) * beta(i, b, m-d),
+% with E = Rbar - R.
+L = size(beta, 3) - 1;
+nfft = 2^nextpow2(2*L + 1);    % No aliasing of the lags -L to L
+B = fft(beta, nfft, 3);
+R = real(ifft(pagemtimes(conj(B), 'none', B, 'transpose'), [], 3));
+R = R(:, :, 1:L+1);
+E = Rbar - R;
+f = sum(E.^2, 'all');
+if nargout > 1
+  Eh = fft(E, nfft, 3);
+  G = real(ifft(pagemtimes(conj(Eh), B) + pagemtimes(Eh, 'transpose', B, 'none'), [], 3));
+  g = -2 * G(:, :, 1:L+1);
+end
 end
 
 

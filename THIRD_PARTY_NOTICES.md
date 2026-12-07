@@ -5,8 +5,8 @@ translations of the L-BFGS method of Optim.jl 1.13 and of the Hager-Zhang line
 search of LineSearches.jl 7.5.
 
 The reference of the noise fits is NoiseModels.jl, the Julia package of Mandar
-Chitre.  `src/fit_noise.m` and `src/noise_loss.m` follow the fit and the loss
-of its `GaussianNoiseModel`, and the impulsive fit is inspired by it.
+Chitre.  `src/fit_noise.m` and its function `noise_loss` follow the fit and
+the loss of its `GaussianNoiseModel`, and the impulsive fit is inspired by it.
 
 The three packages are under the MIT License.  Their copyright and permission
 notices follow.

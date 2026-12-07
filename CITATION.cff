@@ -6,7 +6,7 @@ message: >-
 type: software
 title: "Underwater Acoustic Channel Toolbox: channel and noise estimation scripts"
 abstract: >-
-  MATLAB/Octave scripts that estimate time-varying underwater acoustic channels from single-carrier recordings with LMS, RLS, or SFTF and an optional delay-tracking PLL, visualize the results, and fit the Gaussian and impulsive noise models of the library to noise recordings.
+  MATLAB scripts that estimate time-varying underwater acoustic channels from single-carrier recordings with LMS, RLS, or SFTF and an optional delay-tracking PLL, visualize the results, and fit the Gaussian and impulsive noise models of the library to noise recordings.
 authors:
   - family-names: "Li"
     given-names: "Zhengnan"
@@ -22,7 +22,6 @@ keywords:
   - "channel replay"
   - "channel estimation"
   - "matlab"
-  - "octave"
 identifiers:
   - type: doi
     value: "10.48550/arXiv.2609.03207"
