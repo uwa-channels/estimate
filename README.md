@@ -15,14 +15,14 @@ install
 example_estimate
 ```
 
-`install` adds `src` and `examples` to the search path and saves the path, so you only need to run it once.  `example_estimate` generates a BPSK signal, passes it through a synthetic multipath channel with Doppler, estimates the time-varying impulse response, saves it in the library format, and plots the results.
+`install` adds `src` and `examples` to the search path and saves the path, so you only need to run it once.  `example_estimate` generates a BPSK signal, passes it through a synthetic multipath channel with Doppler, estimates the time-varying impulse response, saves it in the library format, and plots the results.  `example_noise` does the same for the noise models: it makes Gaussian and impulsive noise from known coefficients, fits the two models, saves them in the library format, and plots the statistics of the input and of the models.
 
 ## Layout
 
 | Folder | Contents |
 |--------|----------|
 | `src/` | The functions.  Channels: `est.m` and `plots.m`.  Noise: `fit_noise.m`, `fit_impulsive_noise.m`, and the functions they call. |
-| `examples/` | `example_estimate.m`, the end-to-end example. |
+| `examples/` | `example_estimate.m`, the end-to-end example of a channel, and `example_noise.m`, that of the noise models. |
 | `tests/` | `testEst.m`, which estimates known channels and checks the results, and `testNoise.m`, which fits noise made from known coefficients. |
 
 ## Tests
@@ -142,7 +142,9 @@ A noise `.mat` file of the library contains:
 | `R` | Signal bandwidth [Hz] |
 | `version` | Version of the file format |
 
-The Gaussian fit follows M. Chitre, "Generating multichannel colored noise for underwater acoustic simulations," UComms 2024, as [NoiseModels.jl](https://github.com/org-arl/NoiseModels.jl) implements it.  Its optimizer is a translation of the L-BFGS method of Optim.jl and of the line search of LineSearches.jl; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) has their licenses.  With the default 100 iterations, `fit_noise` gives the `beta` of the Gaussian noise files of the library from the same recording.  The impulsive fit follows M. Chitre, "Generating multichannel colored impulsive noise" (under review).  It draws random numbers, so its `beta` depends on the seed.
+`example_noise` shows both fits on synthetic noise.
+
+The two fits are inspired by [NoiseModels.jl](https://github.com/org-arl/NoiseModels.jl), the Julia package of Mandar Chitre for generative noise models.  The Gaussian fit follows M. Chitre, "Generating multichannel colored noise for underwater acoustic simulations," UComms 2024, and the `GaussianNoiseModel` of that package: the same scaling of the channels, the same loss, and the same start value.  Its optimizer is a translation of the L-BFGS method of Optim.jl and of the line search of LineSearches.jl; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) has the licenses of the three packages.  With the default 100 iterations, `fit_noise` gives the `beta` of the Gaussian noise files of the library from the same recording.  The impulsive fit follows M. Chitre, "Generating multichannel colored impulsive noise" (under review).  It draws random numbers, so its `beta` depends on the seed.
 
 ## License
 The license is available in the [LICENSE](LICENSE) file within this repository.

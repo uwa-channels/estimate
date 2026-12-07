@@ -12,8 +12,10 @@ function [beta, info] = fit_noise(r, maxlag, maxiters)
 %
 % [BETA, INFO] = FIT_NOISE(...) also returns details of the fit.
 %
-% The method is that of M. Chitre, "Generating multichannel colored noise
-% for underwater acoustic simulations," UComms 2024, as NoiseModels.jl
+% The fit is inspired by NoiseModels.jl, the Julia package of Mandar Chitre
+% (https://github.com/org-arl/NoiseModels.jl).  The method is that of
+% M. Chitre, "Generating multichannel colored noise for underwater acoustic
+% simulations," UComms 2024, as the GaussianNoiseModel of that package
 % implements it: divide each channel by its standard deviation, estimate
 % the covariance between the channels at the lags 0 to MAXLAG, and minimize
 % noise_loss from BETA(i, i, 1) = 1 with L-BFGS.
@@ -23,7 +25,7 @@ function [beta, info] = fit_noise(r, maxlag, maxiters)
 % stops before it converges, so its result depends on every step of the
 % optimizer.  The optimizer here follows Optim.jl 1.13 and LineSearches.jl
 % 7.5 step for step, so that FIT_NOISE gives the published BETA from the
-% same recording.  THIRD_PARTY_NOTICES.md has the licenses of these two
+% same recording.  THIRD_PARTY_NOTICES.md has the licenses of the three
 % packages.
 %
 % Inputs:

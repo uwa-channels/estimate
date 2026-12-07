@@ -15,6 +15,9 @@ the scripts do and for the output format.
 - `examples/example_estimate.m` is the end-to-end example: it makes a
   synthetic channel, estimates it, saves it in the library format, and plots
   it.
+- `examples/example_noise.m` is the example of the noise models: it makes
+  Gaussian and impulsive noise, fits the two models, saves them in the
+  library format, and plots their statistics.
 - `tests/testEst.m` and `tests/testNoise.m` hold the `matlab.unittest` tests.
 - `install.m` adds `src/` and `examples/` to the search path and saves it.
 
@@ -23,6 +26,7 @@ the scripts do and for the output format.
 ```bash
 matlab -batch "addpath('src', 'examples'); example_estimate"
 octave --eval "pkg load signal statistics; addpath('src', 'examples'); example_estimate"
+matlab -batch "addpath('src', 'examples'); example_noise"
 ```
 
 ## Tests
@@ -31,9 +35,10 @@ octave --eval "pkg load signal statistics; addpath('src', 'examples'); example_e
 matlab -batch "addpath('src', 'tests', '../matlab/src'); assertSuccess(runtests('tests'))"
 ```
 
-`testReplayRoundTrip` needs `replay.m` from `uwa-channels/matlab`; the command
-above assumes a clone named `matlab` next to this one.  Without it, that test
-is skipped.  CI (`.github/workflows/ci.yml`) runs the suite on R2021a and on
+`testReplayedPower` and `testReplayRoundTrip` need `replay.m` from
+`uwa-channels/matlab`; the command above assumes a clone named `matlab` next
+to this one.  Without it, these tests are skipped.  Use the current release of
+that toolbox: with an old `replay.m` these tests fail with an index error.  CI (`.github/workflows/ci.yml`) runs the suite on R2021a and on
 the latest release, so keep the code working on R2021a.  The tests do not run
 in Octave, which lacks `matlab.unittest`.
 
@@ -43,6 +48,10 @@ threshold: each one sits a few dB from what correct code measures, and the
 header of `testEst.m` lists what each test checks.
 
 ## The noise fits
+
+The two fits are inspired by NoiseModels.jl, the Julia package of Mandar
+Chitre (https://github.com/org-arl/NoiseModels.jl).  Keep that reference in
+`README.md` and in the help blocks.
 
 The optimizer in `fit_noise.m` (`lbfgs`, `hagerzhang`) follows Optim.jl 1.13
 and LineSearches.jl 7.5 step for step.  The published Gaussian noise files

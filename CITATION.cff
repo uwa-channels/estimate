@@ -112,3 +112,16 @@ references:
     doi: "10.5281/zenodo.21287414"
     url: "https://doi.org/10.5281/zenodo.21287414"
     license: CC-BY-4.0
+  - type: software
+    title: "NoiseModels.jl: generative noise models"
+    authors:
+      - family-names: "Chitre"
+        given-names: "Mandar"
+        affiliation: "National University of Singapore"
+        orcid: "https://orcid.org/0000-0001-6243-7871"
+    version: "0.1.0"
+    year: 2024
+    repository-code: "https://github.com/org-arl/NoiseModels.jl"
+    url: "https://github.com/org-arl/NoiseModels.jl"
+    license: MIT
+    notes: "The source of inspiration of the noise fits."

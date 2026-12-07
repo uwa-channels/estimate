@@ -13,7 +13,9 @@ function [beta, info] = fit_impulsive_noise(r, maxlag, alpha, seed)
 %
 % [BETA, INFO] = FIT_IMPULSIVE_NOISE(...) also returns details of the fit.
 %
-% The method is that of M. Chitre, "Generating multichannel colored
+% The fit is inspired by NoiseModels.jl, the Julia package of Mandar Chitre
+% (https://github.com/org-arl/NoiseModels.jl), which has the Gaussian
+% model.  The method is that of M. Chitre, "Generating multichannel colored
 % impulsive noise" (under review).  The fit moves BETA down the gradient of
 % impulsive_loss on draws of z, until the loss on a large draw is below a
 % threshold.  The steps and their constants are those of the fit that made
