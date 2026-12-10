@@ -58,6 +58,8 @@ function figs = plots(h_hat, phase, params, meta, subplots)
 %   - Oct. 26, 2026: Fix the delay-angle beamformer frequency order, the
 %                     delay-angle axis unit, and the T_c label; set fonts
 %                     per figure instead of globally.
+%   - Dec. 10, 2026: Use the colormap of the figures of the paper again,
+%                     from white to dark blue.
 
 %% Font settings, applied to each figure rather than to the session
 fig_opts = {'DefaultAxesFontName', 'SansSerif', 'DefaultTextFontName', 'SansSerif'};
@@ -92,16 +94,19 @@ else
 end
 
 %% Colors and figure settings
-colors = flipud([0.9059    0.3843    0.3294;
-  0.9373    0.5412    0.2784;
-  0.9686    0.6667    0.3451;
-  1.0000    0.8157    0.4353;
-  1.0000    0.9020    0.7176;
-  0.6667    0.8627    0.8784;
-  0.4471    0.7373    0.8353;
-  0.3216    0.5608    0.6784;
-  0.2157    0.4039    0.5843;
-  0.1176    0.2745    0.4314]);
+colors = [1.0000    1.0000    1.0000;
+  0.9176    0.9490    0.9804;
+  0.7765    0.8588    0.9373;
+  0.6196    0.7647    0.8863;
+  0.4549    0.6627    0.8118;
+  0.2863    0.5451    0.7451;
+  0.1569    0.4431    0.6745;
+  0.0706    0.3451    0.5804;
+  0.0392    0.2627    0.4863;
+  0.0314    0.2039    0.4039;
+  0.0196    0.1490    0.3137;
+  0.0118    0.0941    0.2157;
+  0.0039    0.0392    0.1098];
 cmap = interp1(colors, linspace(1, size(colors,1), 64));
 linecolors = interp1(colors, linspace(1, size(colors,1), M));
 figs.main = figure('position', [0, 0, 1200, 900], fig_opts{:});
