@@ -10,7 +10,9 @@ classdef testEst < matlab.unittest.TestCase
   %                        and carrier phase, shaped by the transmit pulse,
   %                        on every element -- and not its conjugate.
   %   testTracksDoppler:   the PLL phase slope equals -2*pi*fc*a.  With delay
-  %                        tracking the taps stay put; without it they drift
+  %                        tracking the taps stay put and the slope is that
+  %                        of the clock of the transmitter, -2*pi*fc*a and
+  %                        not -2*pi*fc*a/(1+a); without it the taps drift
   %                        by a*t.
   %   testOutputFormat:    sizes, and the duration constraint of the library
   %                        file format.
@@ -79,6 +81,9 @@ classdef testEst < matlab.unittest.TestCase
   %   - Dec.  6, 2026: Added testReplayRoundTripInMotion, after the motions
   %                     of the replay tests of uwa-channels/matlab.  It
   %                     fails when the phase is not aligned with h_hat.
+  %   - Dec.  9, 2026: testTracksDoppler checks that the phase of delay
+  %                     tracking is on the clock of the transmitter, which
+  %                     replay.m of uwa-channels/matlab relies on.
 
   properties (Constant)
     Fs = 48e3;                          % Passband sampling rate [Hz]
@@ -164,6 +169,23 @@ classdef testEst < matlab.unittest.TestCase
       testCase.verifyLessThan(abs(slope(1)/expected_slope - 1), 0.01, ...
         sprintf('Phase slope %.2f rad/s, expected %.2f rad/s.', ...
         slope(1), expected_slope));
+
+      % With delay tracking est reads the recording at
+      % t - theta_hat/(2*pi*fc), so the phase is on the clock of the
+      % transmitter: a recording resampled by f = 1 + a gives the ramp
+      % 2*pi*fc*(1 - f)*t, and not the 2*pi*fc*(1/f - 1)*t that the carrier
+      % shows at the receiver.  The two slopes differ by 5e-4 of their
+      % value, and est finds its own to 3e-5.  replay puts the drift back
+      % on that clock.  Skip the first quarter, where the PLL is still
+      % pulling in.
+      if tracking
+        k = ceil(numel(t)/4):numel(t);
+        slope = polyfit(t(k), theta_hat(1, k), 1);
+        expected_slope = -2*pi*testCase.fc*drift;
+        testCase.verifyLessThan(abs(slope(1)/expected_slope - 1), 1e-4, ...
+          sprintf(['Phase slope %.4f rad/s, expected %.4f rad/s on the ', ...
+          'clock of the transmitter.'], slope(1), expected_slope));
+      end
 
       % Delay: follow the strongest path through the snapshots.  Skip the
       % first tenth, where the PLL is still pulling in.

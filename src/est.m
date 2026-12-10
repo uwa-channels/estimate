@@ -57,6 +57,12 @@ function [h_hat_store, theta_hat_store, error] = est(data, params)
 %                          theta_hat_store(:, 1 + i*nsd/nst) is the phase
 %                          that the estimator used together with
 %                          h_hat_store(:, :, 1+i).
+%                          With delay tracking, est reads the recording at
+%                          t - theta_hat/(2*pi*fc) and removes the phase,
+%                          which resamples the passband recording by
+%                          1 - theta_hat'/(2*pi*fc), a factor that changes
+%                          with time.  A recording resampled by f gives
+%                          the ramp 2*pi*fc*(1 - f)*t.
 %                          Save it as phi_hat when delay_tracking is true, and
 %                          as theta_hat otherwise.
 %    error               - A priori estimation error (num_samples-by-M),
@@ -88,6 +94,8 @@ function [h_hat_store, theta_hat_store, error] = est(data, params)
 %                    snapshot, at K_2 symbols or later, so the phase started
 %                    earlier than h_hat_store, by 150 ms in the released
 %                    pink files.
+%   - Dec.  9, 2026: Documented that the phase of delay tracking is a
+%                    resampling factor that changes with time.
 %
 
 %% Check inputs
