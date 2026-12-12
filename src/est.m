@@ -96,6 +96,12 @@ function [h_hat_store, theta_hat_store, error] = est(data, params)
 %                    pink files.
 %   - Dec.  9, 2026: Documented that the phase of delay tracking is a
 %                    resampling factor that changes with time.
+%   - Dec. 10, 2026: RLS keeps one matrix P for all receivers, which have the
+%                    same input, in place of M equal copies, and keeps it as
+%                    nsd blocks, one for the taps of each phase, because the
+%                    input is zero between the symbols.  The update has
+%                    M*nsd^2 times fewer operations.  The estimate is the
+%                    same but for rounding.
 %
 
 %% Check inputs
@@ -138,10 +144,15 @@ if optim == 1                     % LMS
   mu = params.mu;
 elseif optim == 2                 % RLS
   lambda = params.lambda;
-  P = (1/params.regularization) * eye(nsd * (K_1 + K_2));
-  P = repmat(P, 1, 1, M);
-  errors = zeros(1, 1, M);
-  inputs = zeros(K*nsd, 1, M);
+  % The receivers have the same input, so one matrix P serves all of them.
+  % The input is zero between the symbols, so P is zero between taps of
+  % different phases: P{j} is its block for the taps j:nsd:end.  The loop
+  % starts at phase nsd, so phase j waits mod(j, nsd) samples for its first
+  % update, and each sample divides P by lambda.
+  P = cell(1, nsd);
+  for j = 1:nsd
+    P{j} = (1/lambda)^mod(j, nsd) / params.regularization * eye(K);
+  end
 elseif optim == 3                 % SFTF
   lambda = params.lambda;
   inv_delta = params.regularization;
@@ -237,10 +248,10 @@ for n = K_2*nsd : length(d_all) - K_1*nsd
   if optim == 1
     h_hat = h_hat + update_lms(x, err, mu);
   elseif optim == 2
-    errors(1, 1, :) = err;
-    inputs(:, 1, :) = x .* ones(1, M);
-    [W, P] = update_rls(inputs, errors, lambda, P);
-    h_hat = h_hat + W;
+    j = mod(n-1, nsd) + 1;    % Phase of the taps that have the symbols of x
+    taps = j:nsd:L;
+    [W, P{j}] = update_rls(x(taps), err, lambda, nsd, P{j});
+    h_hat(taps, :) = h_hat(taps, :) + W;
   elseif optim == 3
     inp = x(1) .* ones(1, M); % Input
     fa = inp - sum(uN.*wf);       % a-priori forward error
@@ -311,11 +322,13 @@ function W = update_lms(input, err, mu)
 W = mu * input .* err';
 end
 
-function [W, P] = update_rls(inputs, errors, lambda, P)
-common = (1/lambda) * pagemtimes(P, inputs);
-kal = common ./ (1 + pagemtimes(pagectranspose(inputs), common));
-P = (1/lambda) * (P - pagemtimes(kal, pagemtimes(pagectranspose(inputs), P)));
-W = squeeze(pagemtimes(kal, pagectranspose(errors)));
+function [W, P] = update_rls(input, err, lambda, nsd, P)
+% INPUT and P are those of the taps of one phase.  Their next update is nsd
+% samples later, and each sample divides P by lambda.
+common = (1/lambda) * (P * input);
+kal = common / (1 + input' * common);
+P = (1/lambda)^nsd * (P - kal * (input' * P));
+W = kal * err';
 end
 
 % function [W, P] = update_symrls(inputs, errors, lambda, P)
