@@ -1,14 +1,18 @@
 classdef testEst < matlab.unittest.TestCase
   % TESTEST Unit tests for est.m and plots.m
   %
-  % Each test transmits a known BPSK sequence through a known multipath
-  % channel, estimates the channel with est, and checks the estimate
-  % against the channel that made the signal:
+  % Each test transmits a known sequence of BPSK symbols through a known
+  % multipath channel, estimates the channel with est, and checks the
+  % estimate against the channel that made the signal:
   %
   %   testRecoversPaths:   h_hat equals the impulse response the channel
   %                        must produce -- every path, with its delay, gain
   %                        and carrier phase, shaped by the transmit pulse,
-  %                        on every element -- and not its conjugate.
+  %                        on every element -- and not its conjugate.  The
+  %                        sequence has BPSK symbols or QPSK symbols.  QPSK
+  %                        symbols are complex, so an update that takes
+  %                        the wrong conjugate of the symbols fails here,
+  %                        which BPSK symbols cannot show.
   %   testTracksDoppler:   the PLL phase slope equals -2*pi*fc*a.  With delay
   %                        tracking the taps stay put and the slope is that
   %                        of the clock of the transmitter, -2*pi*fc*a and
@@ -84,6 +88,11 @@ classdef testEst < matlab.unittest.TestCase
   %   - Dec.  9, 2026: testTracksDoppler checks that the phase of delay
   %                     tracking is on the clock of the transmitter, which
   %                     replay.m of uwa-channels/matlab relies on.
+  %   - Dec. 12, 2026: testRecoversPaths also runs with a sequence of QPSK
+  %                     symbols, which are complex.  Its limit on the tap of
+  %                     the reference path is 1.5 taps and no longer 1: LMS
+  %                     on a closing channel puts that path 0.9 to 1.2 taps
+  %                     early, for BPSK and QPSK alike.
 
   properties (Constant)
     Fs = 48e3;                          % Passband sampling rate [Hz]
@@ -97,6 +106,12 @@ classdef testEst < matlab.unittest.TestCase
     element_delay = 26 / 48e3;          % Extra delay per array element [s]
   end
 
+  properties
+    % Points of the constellation of the sequence that simulate makes: 2 for
+    % BPSK, 4 for QPSK.  A test sets it before it calls simulate.
+    order = 2;
+  end
+
   properties (TestParameter)
     algorithm = struct('LMS', 1, 'RLS', 2);
     doppler = struct('static', 0, 'receding', 1e-3, 'closing', -1e-3);
@@ -105,6 +120,7 @@ classdef testEst < matlab.unittest.TestCase
     % How the speed of the receiver changes; see drift_of.
     motion = {'steady', 'accelerating', 'decelerating', 'varying'};
     nsd = struct('fullBand', 1, 'halfBand', 2);
+    constellation = struct('BPSK', 2, 'QPSK', 4);
   end
 
   methods (TestMethodSetup)
@@ -121,8 +137,9 @@ classdef testEst < matlab.unittest.TestCase
 
   methods (Test)
 
-    function testRecoversPaths(testCase, algorithm, doppler)
+    function testRecoversPaths(testCase, algorithm, doppler, constellation)
       M = 2;
+      testCase.order = constellation;
       [data, params] = simulate(testCase, M, doppler);
       params.optim = algorithm;
       h_hat = est(data, params);
@@ -140,8 +157,12 @@ classdef testEst < matlab.unittest.TestCase
       testCase.verifyLessThan(nmse, -30, ...
         sprintf('h_hat is %.1f dB from the true impulse response.', nmse));
 
-      % est puts the reference path K_1 symbols into the filter.
-      testCase.verifyLessThanOrEqual(abs(offset), 1, ...
+      % est puts the reference path K_1 symbols into the filter.  Without
+      % Doppler it lands half a tap before that tap.  With Doppler, each
+      % cycle of phase that the PLL loses before it locks moves the taps by
+      % fs_delay/fc = 2/3 tap: 0.55 tap with LMS and 0.25 tap with RLS at
+      % |a| = 1e-3.  Over 13 seeds the offset is between -1.20 and 0.20 taps.
+      testCase.verifyLessThanOrEqual(abs(offset), 1.5, ...
         sprintf('The reference path is %.2f taps from tap K_1*nsd + 1.', offset));
 
       % h_hat is the channel, not its conjugate.  The paths have different
@@ -543,8 +564,9 @@ end
 %% Helpers
 
 function [data, params] = simulate(testCase, M, a, symbols, sent)
-% Pass N repetitions of a BPSK sequence through the known channel, with
+% Pass N repetitions of a random sequence through the known channel, with
 % Doppler factor a (a > 0: receding), and add noise 40 dB below the signal.
+% The symbols are BPSK, or QPSK of unit power when testCase.order is 4.
 % With SYMBOLS given, pass those once instead, without noise.
 %
 % A can also be a function: the delay drift [s] at the time t [s] after the
@@ -553,7 +575,11 @@ function [data, params] = simulate(testCase, M, a, symbols, sent)
 N = 6;
 noisy = nargin < 4;
 if noisy
-  d = randi([0, 1], 2^12-1, 1) * 2 - 1;
+  if testCase.order == 4
+    d = (randi([0, 1], 2^12-1, 2) * 2 - 1) * [1; 1j] / sqrt(2);
+  else
+    d = randi([0, 1], 2^12-1, 1) * 2 - 1;
+  end
   symbols = repmat(d, N, 1);
 end
 
