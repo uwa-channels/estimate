@@ -51,7 +51,8 @@
 % License: MIT
 %
 % Revision history:
-%   - Dec. 12, 2026: Initial release.
+%   - Dec. 12, 2026: Initial release, then renamed from
+%                    example_heard_island.m.
 %
 
 %% Clean

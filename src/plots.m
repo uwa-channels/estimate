@@ -43,7 +43,7 @@ function figs = plots(h_hat, phase, params, meta, subplots)
 % Toolbox required: Signal Processing Toolbox (for xcorr).
 % MAT-files required: None.
 %
-% See also: est.m, example_estimate.m
+% See also: est.m, examples/estimate.m
 %
 % License: MIT
 %

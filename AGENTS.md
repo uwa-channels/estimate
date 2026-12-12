@@ -13,13 +13,13 @@ the scripts do and for the output format.
 - A function that only one of these four files uses is a local function of
   that file.  Do not give it a file of its own.  A test reaches it through
   the outputs of the public function (`info` of the two fits).
-- `examples/example_estimate.m` is the end-to-end example: it makes a
+- `examples/estimate.m` is the end-to-end example: it makes a
   synthetic channel, estimates it, saves it in the library format, and plots
   it.
-- `examples/example_noise.m` is the example of the noise models: it makes
+- `examples/noise.m` is the example of the noise models: it makes
   Gaussian and impulsive noise, fits the two models, saves them in the
   library format, and plots their statistics.
-- `examples/example_sfi_smart_ocean.m` is an example with data from the sea:
+- `examples/sfi_smart_ocean.m` is an example with data from the sea:
   it reads a recording of the SFI Smart Ocean dataset
   (doi:10.21227/3aa6-4k33), generates the bits of its aperiodic probe,
   estimates the channel, saves it in the library format, and plots it.  Its
@@ -28,7 +28,7 @@ the scripts do and for the output format.
   and 1e-7, which give a phase that does not swing.  The user downloads
   `LF_R1_cycle01.wav`; it is not in the repository, so CI does not run this
   example.
-- `examples/example_heard_island.m` is the other example with data from the
+- `examples/heard_island.m` is the other example with data from the
   sea: it reads `X0270949.SAM` of the Heard Island Feasibility Test of 1991
   (https://staff.washington.edu/dushaw/heard/data/index.shtml), the signal
   M2 at 57 Hz received at Christmas Island.  Its reader `read_sam` and its
@@ -46,8 +46,8 @@ the scripts do and for the output format.
 ## Running it
 
 ```bash
-matlab -batch "addpath('src', 'examples'); example_estimate"
-matlab -batch "addpath('src', 'examples'); example_noise"
+matlab -batch "addpath('src', 'examples'); estimate"
+matlab -batch "addpath('src', 'examples'); noise"
 ```
 
 ## Tests
@@ -96,7 +96,7 @@ sources of scale 1, 3 steps of 0.01 on each draw of 50000 samples, and at most
 
 ## File format
 
-`example_estimate.m` saves channels in the format that `uwa-channels/matlab` and
+`examples/estimate.m` saves channels in the format that `uwa-channels/matlab` and
 `uwa-channels/python` read.  The specification is in `CONTRIBUTING.md` of
 those repositories.  When `params.delay_tracking` is true, save the phase
 output of `est` as `phi_hat`; otherwise save it as `theta_hat`.  Do not change

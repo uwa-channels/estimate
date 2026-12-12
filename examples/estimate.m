@@ -16,6 +16,7 @@
 %   - Mar.  9, 2026: Updated to use params/meta struct.
 %   - Oct. 26, 2026: Renamed from main.m and moved to examples/.
 %   - Oct. 26, 2026: Added arrival angles on a 16-element vertical array.
+%   - Dec. 12, 2026: Renamed from example_estimate.m.
 %
 
 %% Clean

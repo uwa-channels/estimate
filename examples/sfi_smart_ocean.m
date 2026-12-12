@@ -45,6 +45,7 @@
 %
 % Revision history:
 %   - Dec. 10, 2026: Initial release.
+%   - Dec. 12, 2026: Renamed from example_sfi_smart_ocean.m.
 %
 
 %% Clean

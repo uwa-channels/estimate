@@ -357,7 +357,7 @@ classdef testEst < matlab.unittest.TestCase
       params.optim = 2;
       [h_hat, phi_hat] = est(data, params);
 
-      % Save the estimate the way example_estimate.m does.
+      % Save the estimate the way examples/estimate.m does.
       channel.h_hat = h_hat;
       channel.phi_hat = phi_hat;
       channel.params.fs_delay = testCase.R * params.nsd;

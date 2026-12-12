@@ -69,14 +69,14 @@ function [h_hat_store, theta_hat_store, error] = est(data, params)
 %                          including the convergence period.
 %
 % Example:
-%    See examples/example_estimate.m.
+%    See examples/estimate.m.
 %
 % Other m-files required: None.
 % Subfunctions: update_lms, update_rls, validate_inputs
 % Toolbox required: Signal Processing Toolbox (for resample, xcorr, findpeaks).
 % MAT-files required: None.
 %
-% See also: plots.m, example_estimate.m
+% See also: plots.m, examples/estimate.m
 %
 % Author: Zhengnan Li, Claude (Opus 5.5)
 % Email : uacr@ofdm.link

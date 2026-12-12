@@ -13,8 +13,8 @@
 %
 % noisegen of uwa-channels/matlab generates noise from a saved model:
 %
-%   noise = load('synthetic_noise.mat');
-%   w = noisegen([num_samples, M], fs, 1:M, noise);
+%   model = load('synthetic_noise.mat');
+%   w = noisegen([num_samples, M], fs, 1:M, model);
 %
 % Author: Zhengnan Li, Claude (Fable 5.2)
 % Email : uwa-channels@ofdm.link
@@ -23,6 +23,9 @@
 %
 % Revision history:
 %   - Dec.  6, 2026: Initial release.
+%   - Dec. 12, 2026: Renamed from example_noise.m.  The struct of a model
+%                    is named model, because a variable noise would
+%                    hide this script.
 %
 
 %% Clean
@@ -51,8 +54,8 @@ toc
 fprintf('Gaussian fit: loss %.2g at the start, %.2g after %d iterations\n', ...
   info.loss0, info.loss, info.iterations);
 
-noise = struct('alpha', 2, 'beta', beta, 'Fs', Fs, 'fc', fc, 'R', R, 'version', 1);
-save('synthetic_noise.mat', '-struct', 'noise', '-v7.3', '-nocompression');
+model = struct('alpha', 2, 'beta', beta, 'Fs', Fs, 'fc', fc, 'R', R, 'version', 1);
+save('synthetic_noise.mat', '-struct', 'model', '-v7.3', '-nocompression');
 fprintf('Saved to synthetic_noise.mat\n');
 
 % The covariance between the receivers at the lags 0 to maxlag, of the
@@ -72,8 +75,8 @@ tic
 toc
 fprintf('Impulsive fit: loss %.2g after %d training draws\n', info.loss, info.iterations);
 
-noise = struct('alpha', alpha, 'beta', beta, 'Fs', Fs, 'fc', fc, 'R', R, 'version', 1);
-save('synthetic_impulsive_noise.mat', '-struct', 'noise', '-v7.3', '-nocompression');
+model = struct('alpha', alpha, 'beta', beta, 'Fs', Fs, 'fc', fc, 'R', R, 'version', 1);
+save('synthetic_impulsive_noise.mat', '-struct', 'model', '-v7.3', '-nocompression');
 fprintf('Saved to synthetic_impulsive_noise.mat\n');
 
 % This noise has no covariance.  The fit matches the covariation at the lags
