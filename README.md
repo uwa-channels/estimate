@@ -15,14 +15,14 @@ install
 example_estimate
 ```
 
-`install` adds `src` and `examples` to the search path and saves the path, so you only need to run it once.  `example_estimate` generates a BPSK signal, passes it through a synthetic multipath channel with Doppler, estimates the time-varying impulse response, saves it in the library format, and plots the results.  `example_noise` does the same for the noise models: it makes Gaussian and impulsive noise that is colored in time and over the receivers, fits the two models, saves them in the library format, and plots the statistics of the input and of the models.
+`install` adds `src` and `examples` to the search path and saves the path, so you only need to run it once.  `example_estimate` generates a BPSK signal, passes it through a synthetic multipath channel with Doppler, estimates the time-varying impulse response, saves it in the library format, and plots the results.  `example_noise` does the same for the noise models: it makes Gaussian and impulsive noise that is colored in time and over the receivers, fits the two models, saves them in the library format, and plots the statistics of the input and of the models.  Two examples estimate a channel from a recording made at sea.  `example_sfi_smart_ocean` uses the open-access [SFI Smart Ocean dataset](https://doi.org/10.21227/3aa6-4k33) and needs one file of it, `LF_R1_cycle01.wav`.  `example_heard_island` uses the [Heard Island Feasibility Test](https://staff.washington.edu/dushaw/heard/data/index.shtml) of 1991, a signal at 57 Hz received 5500 km from its source, and needs one file of it, `X0270949.SAM`.  The top of each script says where to download its file.
 
 ## Layout
 
 | Folder | Contents |
 |--------|----------|
 | `src/` | The four functions.  Channels: `est.m` and `plots.m`.  Noise: `fit_noise.m` and `fit_impulsive_noise.m`. |
-| `examples/` | `example_estimate.m`, the end-to-end example of a channel, and `example_noise.m`, that of the noise models. |
+| `examples/` | `example_estimate.m`, the end-to-end example of a channel, `example_noise.m`, that of the noise models, and `example_sfi_smart_ocean.m` and `example_heard_island.m`, which estimate a channel from a recording of the SFI Smart Ocean dataset and of the Heard Island Feasibility Test. |
 | `tests/` | `testEst.m`, which estimates known channels and checks the results, and `testNoise.m`, which fits noise made from known coefficients. |
 
 ## Tests

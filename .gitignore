@@ -1,3 +1,10 @@
 *.mat
 
 *.pdf
+
+# Files of the SFI Smart Ocean dataset
+*.wav
+*.csv
+
+# Files of the Heard Island Feasibility Test
+*.SAM

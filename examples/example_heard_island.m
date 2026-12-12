@@ -1,0 +1,222 @@
+% Channel estimation from a recording of the Heard Island Feasibility Test.
+%
+% In the Heard Island Feasibility Test (HIFT) of January 1991, a ship near
+% Heard Island, in the southern Indian Ocean, sent coded signals at 57 Hz,
+% and stations in all oceans recorded them.  The University of Michigan HIFT
+% Group put the recordings on six CDs, free for study:
+%
+%   Data:        https://staff.washington.edu/dushaw/heard/data/index.shtml
+%   Description: "The HIFT Data Set", hiftdata.pdf on CD 1
+%
+% Download the data before you run this script.  This script needs one file:
+%
+%   X0270949.SAM  from folder X of CD 6 (CD 1 has it too, in 0CODE/MATLAB),
+%                 the recording of one hydrophone at Christmas Island,
+%                 5500 km from the source, which starts at 09:49:56 on
+%                 27 January 1991 and lasts 83 minutes.
+%
+% Put the file in the current folder, or change sam_file below.
+%
+% The signal is the transmission M2 of that day, one hour long.  It starts
+% 12 minutes into the recording.  A maximum-length sequence of 511 digits
+% modulates the phase of the carrier by +45 or -45 degrees.  A digit lasts
+% 5 cycles of the carrier, which is 11.4 digits per second, so the sequence
+% repeats every 44.8 s, 80 times in the hour.  This script makes the digits
+% with pngen below.  The description gives the parameters of all signals.
+%
+% Before the estimate, this script keeps the band of the signal, removes the
+% Doppler of the moving ship by resampling, with the speed that the
+% description gives, and removes the carrier.  The comments at these steps
+% say why.
+%
+% No channel of the library is from this test.  The settings below follow
+% those of the library: RLS that remembers two filter lengths, and a PLL
+% with a damping of 1/sqrt(2).  The arrivals spread over 8 s and the
+% strongest one is the last, so most of the filter is before it.
+%
+% This script demonstrates:
+%   1. Reading the recording and generating the digits of the sequence.
+%   2. Estimating the channel using the est() function.
+%   3. Saving the channel in the library format (params, meta).
+%   4. Plotting the results using plots().
+%
+% If you use the data, cite the paper that fits your work from the issue of
+% J. Acoust. Soc. Am. on the test, vol. 96, no. 4, October 1994, for example
+% W. H. Munk, R. C. Spindel, A. Baggeroer, and T. G. Birdsall, "The Heard
+% Island Feasibility Test," pp. 2330-2342.
+%
+% Author: Zhengnan Li, Claude (Fable 5.2)
+% Email : uwa-channels@ofdm.link
+%
+% License: MIT
+%
+% Revision history:
+%   - Dec. 12, 2026: Initial release.
+%
+
+%% Clean
+clear;
+clc;
+close all;
+
+%% File of the dataset
+sam_file = 'X0270949.SAM';        % From folder X of CD 6
+assert(isfile(sam_file), ['%s is not here.  Download it from ', ...
+  'https://staff.washington.edu/dushaw/heard/data/index.shtml and put ', ...
+  'the file in the current folder.'], sam_file);
+
+%% Parameters of the signal
+Fs = 228;             % Sampling rate of the recording [Hz]
+fc = 57;              % Carrier frequency [Hz]
+R = fc / 5;           % Digit rate: a digit is 5 cycles of the carrier [digits/s]
+v = -1.798;           % Speed of the ship toward the hydrophone [m/s]
+c = 1498;             % Speed of sound that goes with v [m/s]
+
+%% Read the recording and generate the digits
+received = read_sam(sam_file);
+
+% Keep the band of the signal
+received = bandpass(received, [fc - R/2, fc + R/2], Fs, 'Steepness', 0.9);
+
+% The ship moves away from the hydrophone, which stretches the signal.  The
+% description gives the speed v, estimated from the frequency of the
+% carrier.  Resampling by p/q undoes the stretch, so the estimate needs no
+% delay tracking.
+[p, q] = rat(1 / (1 - v/c));
+received = resample(received, p, q);
+
+% At +45 and -45 degrees of phase, half of the power is a carrier without
+% modulation, which a sequence of +1 and -1 does not have.  A sum over 8
+% samples, 2 cycles of the carrier, removes it.  The sum also weights the
+% band around the carrier, so the estimate is the response of the channel
+% and of this sum together.
+received = movsum(received, [0, 7]);
+
+d = pngen(511).' * 2 - 1;
+
+%% Estimation input
+data.Fs = Fs;
+data.R = R;
+data.fc = fc;
+data.d = d;
+data.r = received;
+
+%% Channel estimation parameters
+param = struct;
+param.nsd = 2;                  % Samples per symbol in delay domain
+param.nslr = 2;                 % Delay tracking rate: Tr = Ts / nslr
+param.nst = 1 / 100;            % Samples per symbol in time domain
+param.M = size(data.r, 2);
+param.N = 80;                   % Periods of the sequence in the hour
+param.K_1 = 250;                % Anti-causal symbols (excluding 0 delay)
+param.K_2 = 100;                % Causal symbols (including 0 delay)
+param.delta = 0;                % Synchronization fine adjustment [samples]
+param.Fs = data.Fs;
+param.R = data.R;
+param.fc = data.fc;
+param.element_spacing = 0;      % One hydrophone
+param.vertical = false;
+param.sync_length = 255;
+param.limit = -30;
+
+% RLS remembers 1 / (1 - lambda) samples: two filter lengths here
+param.optim = 2;                % 2: RLS
+param.lambda = 1 - 1 / (2 * (param.K_1 + param.K_2) * param.nsd);
+param.regularization = 1e-3;
+
+% Kf_2 sets the natural frequency of the PLL, sqrt(Kf_2) rad per sample for
+% one hydrophone.  With Kf_1 = sqrt(2 * Kf_2) its damping is 1/sqrt(2), and
+% the phase does not swing at that frequency.
+param.Kf_2 = 1e-5;
+param.Kf_1 = sqrt(2 * param.Kf_2);
+param.delay_tracking = false;
+
+%% Estimate
+tic
+[h_hat, theta_hat] = est(data, param);
+toc
+
+%% Build output structs
+params = struct;
+params.fs_delay = param.R * param.nsd;
+params.fs_time = param.R * param.nst;
+params.fc = param.fc;
+
+meta = struct;
+meta.description = sprintf(['Heard Island Feasibility Test, %s; sequence ', ...
+  'M2; fc=%.0fHz'], sam_file, fc);
+meta.nsd = param.nsd;
+meta.nst = param.nst;
+meta.Fs = param.Fs;
+meta.K_1 = param.K_1;
+meta.K_2 = param.K_2;
+meta.fc = param.fc;
+meta.element_spacing = param.element_spacing;
+meta.vertical = param.vertical;
+meta.delay_tracking = param.delay_tracking;
+meta.limit = param.limit;
+meta.optim = param.optim;
+meta.lambda = param.lambda;
+meta.regularization = param.regularization;
+meta.Kf_1 = param.Kf_1;
+meta.Kf_2 = param.Kf_2;
+if param.delay_tracking
+  meta.nslr = param.nslr;
+end
+meta.codename = 'heard_island_example';
+
+%% Save
+% The recording was resampled by p/q before the estimate.  f_resamp is the
+% inverse of that: with it, replay of uwa-channels/matlab and
+% uwa-channels/python puts the Doppler of the ship back.
+f_resamp = q / p;
+save_path = 'heard_island_example';
+version = 1.0;
+if param.delay_tracking
+  phi_hat = theta_hat;
+  save(save_path + ".mat", "h_hat", "phi_hat", "f_resamp", "params", "meta", ...
+    "version", "-v7.3", "-nocompression");
+else
+  save(save_path + ".mat", "h_hat", "theta_hat", "f_resamp", "params", "meta", ...
+    "version", "-v7.3", "-nocompression");
+end
+fprintf('Saved to %s.mat\n', save_path);
+
+%% Plot
+figs = plots(h_hat, theta_hat, params, meta);
+exportgraphics(figs.main, save_path + ".pdf", "Resolution", 300);
+fprintf('Figure saved to %s.pdf\n', save_path);
+
+%% Subfunctions
+function x = read_sam(file)
+% The samples of a file of the HIFT data set, one column for each channel.
+% The file is a header of text that ends with the line *DATA*, then the
+% samples as 16-bit integers, low byte first, one for each channel in turn.
+% The header has a line with "channel:" for each channel.
+fid = fopen(file, 'r', 'ieee-le');
+assert(fid > 0, 'Cannot open %s.', file);
+closer = onCleanup(@() fclose(fid));
+channels = 0;
+line = fgetl(fid);
+while ischar(line) && ~strcmp(strtrim(line), '*DATA*')
+  channels = channels + contains(line, 'channel:');
+  line = fgetl(fid);
+end
+assert(ischar(line) && channels > 0, '%s is not a file of the HIFT data set.', file);
+x = fread(fid, [channels, Inf], 'int16').';
+end
+
+function b = pngen(N)
+% The first N digits of the maximum-length sequence of the signal M2, as a
+% row of zeros and ones.  The sequence is that of a linear feedback shift
+% register with 9 stages, which the description writes as the law 1473 in
+% octal: the first 9 digits are 8 zeros and a one, and each later digit is
+% the sum modulo 2 of the digits 9, 8, 6, 5, 4 and 1 places before it.
+b = zeros(1, N);
+b(9) = 1;
+for i = 10:N
+  b(i) = mod(b(i-9) + b(i-8) + b(i-6) + b(i-5) + b(i-4) + b(i-1), 2);
+end
+end
+
+% [EOF]

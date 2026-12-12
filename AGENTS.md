@@ -19,6 +19,27 @@ the scripts do and for the output format.
 - `examples/example_noise.m` is the example of the noise models: it makes
   Gaussian and impulsive noise, fits the two models, saves them in the
   library format, and plots their statistics.
+- `examples/example_sfi_smart_ocean.m` is an example with data from the sea:
+  it reads a recording of the SFI Smart Ocean dataset
+  (doi:10.21227/3aa6-4k33), generates the bits of its aperiodic probe,
+  estimates the channel, saves it in the library format, and plots it.  Its
+  `pngen` and its settings are those of the green channel in
+  `uwa-channels/build_zenodo`, with a filter of 200 ms and PLL gains of 1e-3
+  and 1e-7, which give a phase that does not swing.  The user downloads
+  `LF_R1_cycle01.wav`; it is not in the repository, so CI does not run this
+  example.
+- `examples/example_heard_island.m` is the other example with data from the
+  sea: it reads `X0270949.SAM` of the Heard Island Feasibility Test of 1991
+  (https://staff.washington.edu/dushaw/heard/data/index.shtml), the signal
+  M2 at 57 Hz received at Christmas Island.  Its reader `read_sam` and its
+  `pngen` are local functions.  Before the estimate it prepares the
+  recording: a band-pass, a resampling by 833/834 for the Doppler of the
+  ship, and a sum over 8 samples that removes the carrier, which holds half
+  of the power.  It saves the inverse of the resampling as `f_resamp`.  No
+  channel of the library is from this test; the settings are RLS with a
+  memory of two filter lengths and a PLL with a damping of 1/sqrt(2), as in
+  `uwa-channels/build_zenodo`.  The user downloads the file; it is not in
+  the repository, so CI does not run this example.
 - `tests/testEst.m` and `tests/testNoise.m` hold the `matlab.unittest` tests.
 - `install.m` adds `src/` and `examples/` to the search path and saves it.
 
