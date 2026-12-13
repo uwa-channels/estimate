@@ -40,6 +40,12 @@ the scripts do and for the output format.
   memory of two filter lengths and a PLL with a damping of 1/sqrt(2), as in
   `uwa-channels/build_zenodo`.  The user downloads the file; it is not in
   the repository, so CI does not run this example.
+- `figures/sfi_smart_ocean.png` and `figures/heard_island.png` are the
+  pictures of these two examples in `README.md`: `figs.main` of each script,
+  saved with `exportgraphics(figs.main, file, 'Resolution', 150)`.  `README.md`
+  gives numbers that it reads from them.  Make the pictures again, and check
+  those numbers, when a change to `est.m`, `plots.m` or the two scripts
+  changes the figure.
 - `tests/testEst.m` and `tests/testNoise.m` hold the `matlab.unittest` tests.
 - `install.m` adds `src/` and `examples/` to the search path and saves it.
 

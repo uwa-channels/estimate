@@ -15,7 +15,27 @@ install
 estimate
 ```
 
-`install` adds `src` and `examples` to the search path and saves the path, so you only need to run it once.  The script `estimate`, in `examples`, generates a BPSK signal, passes it through a synthetic multipath channel with Doppler, estimates the time-varying impulse response, saves it in the library format, and plots the results.  `noise` does the same for the noise models: it makes Gaussian and impulsive noise that is colored in time and over the receivers, fits the two models, saves them in the library format, and plots the statistics of the input and of the models.  Two examples estimate a channel from a recording made at sea.  `sfi_smart_ocean` uses the open-access [SFI Smart Ocean dataset](https://doi.org/10.21227/3aa6-4k33) and needs one file of it, `LF_R1_cycle01.wav`.  `heard_island` uses the [Heard Island Feasibility Test](https://staff.washington.edu/dushaw/heard/data/index.shtml) of 1991, a signal at 57 Hz received 5500 km from its source, and needs one file of it, `X0270949.SAM`.  The top of each script says where to download its file.
+`install` adds `src` and `examples` to the search path and saves the path, so you only need to run it once.  The script `estimate`, in `examples`, generates a BPSK signal, passes it through a synthetic multipath channel with Doppler, estimates the time-varying impulse response, saves it in the library format, and plots the results.  `noise` does the same for the noise models: it makes Gaussian and impulsive noise that is colored in time and over the receivers, fits the two models, saves them in the library format, and plots the statistics of the input and of the models.  Two more examples estimate a channel from a recording made at sea; the next section shows them.
+
+## Examples with data from the sea
+
+Two examples take you from a raw recording to a channel of the library.  Each one reads the recording, generates the sequence that was sent, estimates the channel, saves it in the library format, and plots it.  The data are public.  You download one file for each example, put it in the current folder, and run the script; the top of each script says where the file is.  The pictures below are the summary figures that the two scripts make with `plots`.
+
+### `sfi_smart_ocean`: a fjord at 6 kHz
+
+The open-access [SFI Smart Ocean dataset](https://doi.org/10.21227/3aa6-4k33) holds hydrophone recordings of probe and communication waveforms, sent in a fjord.  The example needs one file of it, `LF_R1_cycle01.wav`.  It estimates the channel from the aperiodic probe of that recording: 72000 bits at 4500 bit/s on a carrier of 6 kHz, 16 s long.  The green channel of the library is from the same experiment.
+
+![Summary figure of the channel that sfi_smart_ocean estimates: impulse response against time, Doppler-delay function, multipath intensity profile, and phase of the PLL](figures/sfi_smart_ocean.png)
+
+The estimate covers 200 ms of delay and 12 s of time.  Two arrivals of almost the same power come first, 4 ms apart, and a group of arrivals follows at 43 ms, 13 dB below the strongest one.  The arrivals keep their delays for the whole estimate, so the Doppler-delay function is a narrow line.
+
+### `heard_island`: 5500 km at 57 Hz
+
+In the [Heard Island Feasibility Test](https://staff.washington.edu/dushaw/heard/data/index.shtml) of 1991, a ship near Heard Island, in the southern Indian Ocean, sent coded signals at 57 Hz, and stations in all oceans recorded them.  The example needs one file of the test, `X0270949.SAM`: the signal M2, one hour long, at a hydrophone at Christmas Island, 5500 km from the source.  Before the estimate, the script keeps the band of the signal, removes the Doppler of the moving ship by resampling, and removes the carrier.  No channel of the library is from this test.
+
+![Summary figure of the channel that heard_island estimates: impulse response against time, Doppler-delay function, multipath intensity profile, and phase of the PLL](figures/heard_island.png)
+
+The estimate covers 31 s of delay and 58 minutes of time.  The arrivals within 10 dB of the strongest one spread over 6 s, and the strongest one is near the end of them.  The phase of the PLL wanders over 12 rad in the hour.
 
 ## Layout
 
@@ -23,6 +43,7 @@ estimate
 |--------|----------|
 | `src/` | The four functions.  Channels: `est.m` and `plots.m`.  Noise: `fit_noise.m` and `fit_impulsive_noise.m`. |
 | `examples/` | `estimate.m`, the end-to-end example of a channel, `noise.m`, that of the noise models, and `sfi_smart_ocean.m` and `heard_island.m`, which estimate a channel from a recording of the SFI Smart Ocean dataset and of the Heard Island Feasibility Test. |
+| `figures/` | The pictures of the two examples with data from the sea that this file shows. |
 | `tests/` | `testEst.m`, which estimates known channels and checks the results, and `testNoise.m`, which fits noise made from known coefficients. |
 
 ## Tests

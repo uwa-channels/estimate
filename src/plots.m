@@ -60,6 +60,8 @@ function figs = plots(h_hat, phase, params, meta, subplots)
 %                     per figure instead of globally.
 %   - Dec. 10, 2026: Use the colormap of the figures of the paper again,
 %                     from white to dark blue.
+%   - Dec. 12, 2026: Limit the Doppler axis to the Doppler band of the
+%                     estimate when that band is narrower than 10 Hz.
 
 %% Font settings, applied to each figure rather than to the session
 fig_opts = {'DefaultAxesFontName', 'SansSerif', 'DefaultTextFontName', 'SansSerif'};
@@ -170,7 +172,7 @@ for ii = 1:size(h_hat_mid, 1)
 end
 delay_doppler = doppler_spectrum / max(doppler_spectrum, [], 'all');
 yaxis_doppler = linspace(-params.fs_time/2, params.fs_time/2 - params.fs_time/nfft, nfft);
-doppler_limit = 10;  % Doppler axis range [Hz]
+doppler_limit = min(10, params.fs_time / 2);  % Doppler axis range [Hz]
 imagesc(xaxis, yaxis_doppler, 10*log10(delay_doppler).', [limit, 0]);
 xlabel(xunit); ylabel('Doppler [Hz]');
 ylim([-doppler_limit, doppler_limit])
