@@ -35,7 +35,59 @@ In the [Heard Island Feasibility Test](https://staff.washington.edu/dushaw/heard
 
 ![Summary figure of the channel that heard_island estimates: impulse response against time, Doppler-delay function, multipath intensity profile, and phase of the PLL](figures/heard_island.png)
 
-The estimate covers 31 s of delay and 58 minutes of time.  The arrivals within 10 dB of the strongest one spread over 7 s, and the strongest one is near the end of them.  The phase of the PLL wanders over 12 rad in the hour.
+The estimate covers 31 s of delay and 55 minutes of time.  The arrivals within 10 dB of the strongest one spread over 6 s, and the strongest one is near the end of them.  The phase of the PLL wanders over 12 rad in the hour.
+
+The test had four signals with a sequence, M1 to M4, and receivers in all oceans.  The script gives an estimate from each recording of this table, at receivers from 21 km to 16185 km from the source.  For a row, set `sam_file`, `channel`, `signal` and `v` at the top of the script.
+
+| Receiver | Distance | File | Signal | `v` [m/s] | Channels | Peak [dB] | Time [min] |
+|---|---|---|---|---|---|---|---|
+| Heard Island | 21 km | `H0291748.SAM` | M1 | -1.444 | 1 | 22 | 22 |
+| Heard Island | 21 km | `H0300848.SAM` | M2 | -1.440 | 1 | 18 | 21 |
+| Kerguelen Island | 508 km | `K0302055.SAM` | M3 | -0.706 | 1 | 14 | 57 |
+| Christmas Island | 5496 km | `X0260954.SAM` | M3 | -0.378 | 1 | 16 | 52 |
+| Christmas Island | 5496 km | `X0261849.SAM` | M1 | -1.627 | 1 | 18 | 58 |
+| Christmas Island | 5496 km | `X0262149.SAM` | M4 | -1.199 | 1 | 17 | 49 |
+| Christmas Island | 5496 km | `X0270649.SAM` | M1 | -1.476 | 1 | 17 | 59 |
+| Christmas Island | 5496 km | `X0270949.SAM` | M2 | -1.798 | 1 | 25 | 55 |
+| Ascension Island | 9192 km | `A0260730.SAM` | M1 | 1.448 | 1, 4 | 12 to 13 | 59 |
+| Ascension Island | 9192 km | `A0261030.SAM` | M3 | 1.431 | 1, 2, 3, 4 | 11 to 18 | 57 |
+| Ascension Island | 9192 km | `A0261930.SAM` | M1 | 1.190 | 1, 4 | 11 to 13 | 59 |
+| Ascension Island | 9192 km | `A0262230.SAM` | M4 | 1.339 | 1, 2, 3, 4 | 11 to 19 | 55 |
+| Ascension Island | 9192 km | `A0270730.SAM` | M1 | 1.363 | 1, 4 | 13 | 58 |
+| Ascension Island | 9192 km | `A0271030.SAM` | M2 | 1.626 | 1, 2, 3, 4 | 13 to 18 | 58 |
+| Ascension Island | 9192 km | `A0291030.SAM` | M3 | 0.055 | 1, 2, 3, 4 | 15 to 22 | 57 |
+| Ascension Island | 9192 km | `A0291930.SAM` | M1 | 0.154 | 1, 2, 3, 4 | 13 to 16 | 59 |
+| Ascension Island | 9192 km | `A0292230.SAM` | M4 | 1.016 | 1, 2, 3, 4 | 13 to 21 | 55 |
+| Ascension Island | 9192 km | `A0300730.SAM` | M1 | 1.485 | 1, 2, 3, 4 | 14 to 21 | 4 |
+| Ascension Island | 9192 km | `A0300755.SAM` | M1 | 1.404 | 1, 2, 3, 4 | 12 to 18 | 47 |
+| Ascension Island | 9192 km | `A0301030.SAM` | M2 | 1.750 | 1, 2, 4 | 10 to 18 | 58 |
+| Ascension Island | 9192 km | `A0301930.SAM` | M1 | 1.805 | 1, 4 | 13 to 15 | 58 |
+| Ascension Island | 9192 km | `A0302230.SAM` | M3 | 1.483 | 1, 3, 4 | 12 to 22 | 57 |
+| Ascension Island | 9192 km | `A0310730.SAM` | M1 | 1.095 | 1 | 11 | 28 |
+| Ascension Island | 9192 km | `A0312230.SAM` | M2 | 1.574 | 1 | 13 | 28 |
+| Ascension Island | 9192 km | `A1260730.SAM` | M1 | 1.473 | 3 | 11 | 59 |
+| Ascension Island | 9192 km | `A1261030.SAM` | M3 | 1.431 | 3 | 16 | 57 |
+| Ascension Island | 9192 km | `A1261930.SAM` | M1 | 1.195 | 3 | 12 | 59 |
+| Ascension Island | 9192 km | `A1262230.SAM` | M4 | 1.346 | 3 | 18 | 55 |
+| Ascension Island | 9192 km | `A1270730.SAM` | M1 | 1.377 | 3 | 13 | 55 |
+| Ascension Island | 9192 km | `A1291030.SAM` | M3 | 0.060 | 3 | 20 | 55 |
+| Ascension Island | 9192 km | `A1291930.SAM` | M1 | 0.149 | 3 | 16 | 59 |
+| Ascension Island | 9192 km | `A1292230.SAM` | M4 | 1.022 | 3 | 19 | 55 |
+| Ascension Island | 9192 km | `A1300730.SAM` | M1 | 1.408 | 3 | 17 | 59 |
+| Ascension Island | 9192 km | `A1301030.SAM` | M2 | 1.762 | 3 | 17 | 57 |
+| Ascension Island | 9192 km | `A1301930.SAM` | M1 | 1.813 | 3 | 14 | 59 |
+| Ascension Island | 9192 km | `A1302230.SAM` | M3 | 1.478 | 3 | 17 | 52 |
+| Bermuda | 16185 km | `B0262348.SAM` | M4 | 1.346 | 7 | 10 | 55 |
+
+- Distance is the distance from the source to the receiver that the header of the file gives.
+- `v` is the speed that section 6 of the description of the data set gives for the first channel of the row.
+- Channels are the hydrophones of the file that give an estimate.
+- Peak is the height of the strongest arrival above the floor of the multipath intensity profile, for the channels of the row.  The profile is first averaged over 0.2 s of delay, and its floor is the level that a tenth of the delays are below.
+- Time is the length of the estimate.
+
+The files of Ascension Island are in folder `A1` of CD 2, those of Bermuda in `B1` of CD 4, those of Heard Island and Kerguelen Island in `H` and `K` of CD 4, and those of Christmas Island in `X` of CD 6.
+
+The table is the result of a run of the script on all 445 channels of the 165 recordings that the description marks with a sequence.  A channel is in the table when its peak is 10 dB or more and the profiles of the two halves of its estimate agree, with a correlation of 0.7 or more.  69 channels of 37 recordings pass.  On the other channels the estimate fails this test, or `est` does not find the start of the signal and stops with an error.  No channel passes at Cape Town, Goa, Mawson, Tasmania, New Zealand, the Krylov Seamount and the west coast of the United States, and one passes at Bermuda.
 
 ## Layout
 

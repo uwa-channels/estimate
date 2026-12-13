@@ -22,17 +22,24 @@
 % modulates the phase of the carrier by +45 or -45 degrees.  A digit lasts
 % 5 cycles of the carrier, which is 11.4 digits per second, so the sequence
 % repeats every 44.8 s, 80 times in the hour.  This script makes the digits
-% with pngen below.  The description gives the parameters of all signals.
+% with pngen below.
+%
+% The test had four such signals, M1 to M4, with sequences of 255, 511,
+% 1023 and 2047 digits.  For another recording, set sam_file, channel,
+% signal and v below.  README.md lists the recordings that give an estimate
+% with this script, each with its signal and its speed.  Section 6 of the
+% description gives the signal and the speed of every recording.
 %
 % Before the estimate, this script keeps the band of the signal, removes the
 % Doppler of the moving ship by resampling, with the speed that the
-% description gives, and removes the carrier.  The comments at these steps
-% say why.
+% description gives, removes the carrier, and drops the part of the
+% recording before the signal.  The comments at these steps say why.
 %
 % No channel of the library is from this test.  The settings below follow
 % those of the library: RLS that remembers two filter lengths, and a PLL
-% with a damping of 1/sqrt(2).  The arrivals spread over 8 s and the
-% strongest one is the last, so most of the filter is before it.
+% with a damping of 1/sqrt(2).  At Christmas Island the arrivals spread
+% over 8 s and the strongest one is the last, so most of the filter is
+% before it.
 %
 % This script demonstrates:
 %   1. Reading the recording and generating the digits of the sequence.
@@ -53,9 +60,11 @@
 % Revision history:
 %   - Dec. 12, 2026: Initial release, then renamed from
 %                    example_heard_island.m.
-%   - Dec. 13, 2026: Subtract the carrier measured over one period of the
-%                    sequence.  The sum over 8 samples that removed it
-%                    before left the middle of the band 23 dB down.
+%   - Dec. 13, 2026: Subtract the carrier, measured over 255 digits.  The
+%                    sum over 8 samples that removed it before left the
+%                    middle of the band 23 dB down.  Add the settings
+%                    channel, signal and v for the other recordings of the
+%                    test, and start the recording where the carrier starts.
 %
 
 %% Clean
@@ -63,8 +72,11 @@ clear;
 clc;
 close all;
 
-%% File of the dataset
+%% Recording and its signal
 sam_file = 'X0270949.SAM';        % From folder X of CD 6
+channel = 1;                      % Hydrophone of the file
+signal = 'M2';                    % Signal of the transmission: M1, M2, M3 or M4
+v = -1.798;                       % Speed of the ship toward the hydrophone [m/s]
 assert(isfile(sam_file), ['%s is not here.  Download it from ', ...
   'https://staff.washington.edu/dushaw/heard/data/index.shtml and put ', ...
   'the file in the current folder.'], sam_file);
@@ -73,35 +85,49 @@ assert(isfile(sam_file), ['%s is not here.  Download it from ', ...
 Fs = 228;             % Sampling rate of the recording [Hz]
 fc = 57;              % Carrier frequency [Hz]
 R = fc / 5;           % Digit rate: a digit is 5 cycles of the carrier [digits/s]
-v = -1.798;           % Speed of the ship toward the hydrophone [m/s]
 c = 1498;             % Speed of sound that goes with v [m/s]
+
+% Law of the sequence of each signal, in octal
+laws = struct('M1', '537', 'M2', '1473', 'M3', '2033', 'M4', '5747');
 
 %% Read the recording and generate the digits
 received = read_sam(sam_file);
+received = received(:, channel);
 
 % Keep the band of the signal
 received = bandpass(received, [fc - R/2, fc + R/2], Fs, 'Steepness', 0.9);
 
-% The ship moves away from the hydrophone, which stretches the signal.  The
-% description gives the speed v, estimated from the frequency of the
-% carrier.  Resampling by p/q undoes the stretch, so the estimate needs no
-% delay tracking.
+% A ship that moves away from the hydrophone stretches the signal, and one
+% that moves toward it compresses the signal.  The description gives the
+% speed v, estimated from the frequency of the carrier.  Resampling by p/q
+% undoes the stretch, so the estimate needs no delay tracking.
 [p, q] = rat(1 / (1 - v/c));
 received = resample(received, p, q);
 
-d = pngen(511).' * 2 - 1;
+d = pngen(laws.(signal)).' * 2 - 1;
 
 % At +45 and -45 degrees of phase, half of the power is a carrier without
 % modulation, which a sequence of +1 and -1 does not have.  The mean of the
-% recording at baseband over one period of the sequence is that carrier:
-% the digits of one period sum to 1, so the modulation adds only 1/511 of
-% its amplitude to the mean.  Subtracting the carrier takes a line 0.02 Hz
-% wide from the band.  Do not remove the carrier with a sum over its
+% recording at baseband over 255 digits, 22 s, is that carrier.
+% Subtracting it takes a line 0.04 Hz wide from the band.  A longer mean
+% does not follow the phase of the carrier: with a mean over one period of
+% M3, 90 s, the error of the estimate from X0260954.SAM was 0.95 of the
+% power, against 0.81.  Do not remove the carrier with a sum over its
 % cycles: the response of such a sum is zero at the carrier and rises with
 % the distance from it, so the estimate loses the middle of the band.
 lo = exp(-2j * pi * fc / Fs * (0:size(received, 1) - 1).');
-carrier = movmean(received .* lo, round(numel(d) * Fs / R));
+carrier = movmean(received .* lo, round(255 * Fs / R));
 received = received - 2 * real(carrier .* conj(lo));
+
+% est synchronizes on the first peak of its correlation, and a peak of the
+% noise before the signal misleads it.  The signal is there when the
+% carrier is, so start the recording where the carrier rises above 0.3 of
+% its level, and count the periods of the sequence until it falls for the
+% last time.  The synchronization can take up to one period.
+level = sort(abs(carrier));
+on = find(abs(carrier) > 0.3 * level(round(0.9 * end)));
+received = received(on(1):end);
+periods = floor((on(end) - on(1)) * R / Fs / numel(d)) - 1;
 
 %% Estimation input
 data.Fs = Fs;
@@ -116,16 +142,20 @@ param.nsd = 2;                  % Samples per symbol in delay domain
 param.nslr = 2;                 % Delay tracking rate: Tr = Ts / nslr
 param.nst = 1 / 100;            % Samples per symbol in time domain
 param.M = size(data.r, 2);
-param.N = 80;                   % Periods of the sequence in the hour
+param.N = periods;              % Periods of the sequence in the signal
 param.K_1 = 250;                % Anti-causal symbols (excluding 0 delay)
 param.K_2 = 100;                % Causal symbols (including 0 delay)
+if numel(d) < 350               % M1: the filter is shorter than one period
+  param.K_1 = 180;
+  param.K_2 = 70;
+end
 param.delta = 0;                % Synchronization fine adjustment [samples]
 param.Fs = data.Fs;
 param.R = data.R;
 param.fc = data.fc;
 param.element_spacing = 0;      % One hydrophone
 param.vertical = false;
-param.sync_length = 255;
+param.sync_length = numel(d);   % One period
 param.limit = -30;
 
 % RLS remembers 1 / (1 - lambda) samples: two filter lengths here
@@ -152,8 +182,8 @@ params.fs_time = param.R * param.nst;
 params.fc = param.fc;
 
 meta = struct;
-meta.description = sprintf(['Heard Island Feasibility Test, %s; sequence ', ...
-  'M2; fc=%.0fHz'], sam_file, fc);
+meta.description = sprintf(['Heard Island Feasibility Test, %s, channel ', ...
+  '%d; sequence %s; fc=%.0fHz'], sam_file, channel, signal, fc);
 meta.nsd = param.nsd;
 meta.nst = param.nst;
 meta.Fs = param.Fs;
@@ -215,16 +245,21 @@ assert(ischar(line) && channels > 0, '%s is not a file of the HIFT data set.', f
 x = fread(fid, [channels, Inf], 'int16').';
 end
 
-function b = pngen(N)
-% The first N digits of the maximum-length sequence of the signal M2, as a
-% row of zeros and ones.  The sequence is that of a linear feedback shift
-% register with 9 stages, which the description writes as the law 1473 in
-% octal: the first 9 digits are 8 zeros and a one, and each later digit is
-% the sum modulo 2 of the digits 9, 8, 6, 5, 4 and 1 places before it.
-b = zeros(1, N);
-b(9) = 1;
-for i = 10:N
-  b(i) = mod(b(i-9) + b(i-8) + b(i-6) + b(i-5) + b(i-4) + b(i-1), 2);
+function b = pngen(law)
+% One period of the maximum-length sequence with the law LAW, as a row of
+% zeros and ones.  The description writes the law of a linear feedback
+% shift register with n stages in octal.  A one at bit k of the law, below
+% bit n, is a tap n - k places back: the first n digits are n - 1 zeros and
+% a one, and each later digit is the sum modulo 2 of the digits at the
+% taps.  For the law 1473 of M2, n is 9 and the taps are 9, 8, 6, 5, 4 and 1
+% places back.  seq.m of the data set gives the same digits.
+bits = find(fliplr(dec2bin(base2dec(law, 8))) == '1') - 1;
+n = bits(end);
+taps = n - bits(1:end-1);
+b = zeros(1, 2^n - 1);
+b(n) = 1;
+for i = n + 1 : numel(b)
+  b(i) = mod(sum(b(i - taps)), 2);
 end
 end
 

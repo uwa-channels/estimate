@@ -34,14 +34,25 @@ the scripts do and for the output format.
   M2 at 57 Hz received at Christmas Island.  Its reader `read_sam` and its
   `pngen` are local functions.  Before the estimate it prepares the
   recording: a band-pass, a resampling by 833/834 for the Doppler of the
-  ship, and a subtraction of the carrier, which holds half of the power.
-  The carrier is the mean at baseband over one period of the sequence.  Do
-  not remove it with a sum over its cycles (`movsum` over 8 samples): that
-  sum left the middle of the band 23 dB down.  It saves the inverse of the resampling as `f_resamp`.  No
-  channel of the library is from this test; the settings are RLS with a
-  memory of two filter lengths and a PLL with a damping of 1/sqrt(2), as in
-  `uwa-channels/build_zenodo`.  The user downloads the file; it is not in
-  the repository, so CI does not run this example.
+  ship, a subtraction of the carrier, which holds half of the power, and a
+  cut of the part before the signal.  The carrier is the mean at baseband
+  over 255 digits, 22 s; a mean over one period of M3 or M4 does not follow
+  its phase.  Do not remove it with a sum over its cycles (`movsum` over 8
+  samples): that sum left the middle of the band 23 dB down.  The cut
+  starts the recording where the carrier starts, because `est`
+  synchronizes on the first peak of its correlation and a peak of the
+  noise before the signal misleads it; for the same reason `sync_length`
+  is one period.  The settings `sam_file`, `channel`, `signal` and `v`
+  select another recording of the test.  The table in `README.md` lists
+  the recordings that give an estimate, with the peak that the script
+  gives for each.  It comes from a run of the script on every channel with
+  a sequence, so run the rows again when a change to the script or to the
+  synchronization of `est` can change them.  It saves the inverse of the
+  resampling as `f_resamp`.  No channel of the library is from this test;
+  the settings are RLS with a memory of two filter lengths and a PLL with a
+  damping of 1/sqrt(2), as in `uwa-channels/build_zenodo`.  The user
+  downloads the file; it is not in the repository, so CI does not run this
+  example.
 - `figures/sfi_smart_ocean.png` and `figures/heard_island.png` are the
   pictures of these two examples in `README.md`: `figs.main` of each script,
   saved with `exportgraphics(figs.main, file, 'Resolution', 150)`.  `README.md`
