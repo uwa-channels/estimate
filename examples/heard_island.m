@@ -53,6 +53,9 @@
 % Revision history:
 %   - Dec. 12, 2026: Initial release, then renamed from
 %                    example_heard_island.m.
+%   - Dec. 13, 2026: Subtract the carrier measured over one period of the
+%                    sequence.  The sum over 8 samples that removed it
+%                    before left the middle of the band 23 dB down.
 %
 
 %% Clean
@@ -86,14 +89,19 @@ received = bandpass(received, [fc - R/2, fc + R/2], Fs, 'Steepness', 0.9);
 [p, q] = rat(1 / (1 - v/c));
 received = resample(received, p, q);
 
-% At +45 and -45 degrees of phase, half of the power is a carrier without
-% modulation, which a sequence of +1 and -1 does not have.  A sum over 8
-% samples, 2 cycles of the carrier, removes it.  The sum also weights the
-% band around the carrier, so the estimate is the response of the channel
-% and of this sum together.
-received = movsum(received, [0, 7]);
-
 d = pngen(511).' * 2 - 1;
+
+% At +45 and -45 degrees of phase, half of the power is a carrier without
+% modulation, which a sequence of +1 and -1 does not have.  The mean of the
+% recording at baseband over one period of the sequence is that carrier:
+% the digits of one period sum to 1, so the modulation adds only 1/511 of
+% its amplitude to the mean.  Subtracting the carrier takes a line 0.02 Hz
+% wide from the band.  Do not remove the carrier with a sum over its
+% cycles: the response of such a sum is zero at the carrier and rises with
+% the distance from it, so the estimate loses the middle of the band.
+lo = exp(-2j * pi * fc / Fs * (0:size(received, 1) - 1).');
+carrier = movmean(received .* lo, round(numel(d) * Fs / R));
+received = received - 2 * real(carrier .* conj(lo));
 
 %% Estimation input
 data.Fs = Fs;

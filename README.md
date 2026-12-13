@@ -35,7 +35,7 @@ In the [Heard Island Feasibility Test](https://staff.washington.edu/dushaw/heard
 
 ![Summary figure of the channel that heard_island estimates: impulse response against time, Doppler-delay function, multipath intensity profile, and phase of the PLL](figures/heard_island.png)
 
-The estimate covers 31 s of delay and 58 minutes of time.  The arrivals within 10 dB of the strongest one spread over 6 s, and the strongest one is near the end of them.  The phase of the PLL wanders over 12 rad in the hour.
+The estimate covers 31 s of delay and 58 minutes of time.  The arrivals within 10 dB of the strongest one spread over 7 s, and the strongest one is near the end of them.  The phase of the PLL wanders over 12 rad in the hour.
 
 ## Layout
 

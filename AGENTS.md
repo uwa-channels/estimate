@@ -34,8 +34,10 @@ the scripts do and for the output format.
   M2 at 57 Hz received at Christmas Island.  Its reader `read_sam` and its
   `pngen` are local functions.  Before the estimate it prepares the
   recording: a band-pass, a resampling by 833/834 for the Doppler of the
-  ship, and a sum over 8 samples that removes the carrier, which holds half
-  of the power.  It saves the inverse of the resampling as `f_resamp`.  No
+  ship, and a subtraction of the carrier, which holds half of the power.
+  The carrier is the mean at baseband over one period of the sequence.  Do
+  not remove it with a sum over its cycles (`movsum` over 8 samples): that
+  sum left the middle of the band 23 dB down.  It saves the inverse of the resampling as `f_resamp`.  No
   channel of the library is from this test; the settings are RLS with a
   memory of two filter lengths and a PLL with a damping of 1/sqrt(2), as in
   `uwa-channels/build_zenodo`.  The user downloads the file; it is not in
