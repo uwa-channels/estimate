@@ -37,7 +37,7 @@ In the [Heard Island Feasibility Test](https://staff.washington.edu/dushaw/heard
 
 The estimate covers 31 s of delay and 55 minutes of time.  The arrivals within 10 dB of the strongest one spread over 6 s, and the strongest one is near the end of them.  The phase of the PLL wanders over 12 rad in the hour.
 
-The test had four signals with a sequence, M1 to M4, and receivers in all oceans.  The script gives an estimate from each recording of this table, at receivers from 21 km to 16185 km from the source.  For a row, set `sam_file`, `channel`, `signal` and `v` at the top of the script.
+The test had four signals with a sequence, M1 to M4, and receivers in all oceans.  The script gives an estimate from each recording of this table, at receivers from 21 km to 9192 km from the source.  For a row, set `sam_file`, `channel`, `signal` and `v` at the top of the script.
 
 | Receiver | Distance | File | Signal | `v` [m/s] | Channels | Peak [dB] | Time [min] |
 |---|---|---|---|---|---|---|---|
@@ -77,7 +77,6 @@ The test had four signals with a sequence, M1 to M4, and receivers in all oceans
 | Ascension Island | 9192 km | `A1301030.SAM` | M2 | 1.762 | 3 | 17 | 57 |
 | Ascension Island | 9192 km | `A1301930.SAM` | M1 | 1.813 | 3 | 14 | 59 |
 | Ascension Island | 9192 km | `A1302230.SAM` | M3 | 1.478 | 3 | 17 | 52 |
-| Bermuda | 16185 km | `B0262348.SAM` | M4 | 1.346 | 7 | 10 | 55 |
 
 - Distance is the distance from the source to the receiver that the header of the file gives.
 - `v` is the speed that section 6 of the description of the data set gives for the first channel of the row.
@@ -85,9 +84,9 @@ The test had four signals with a sequence, M1 to M4, and receivers in all oceans
 - Peak is the height of the strongest arrival above the floor of the multipath intensity profile, for the channels of the row.  The profile is first averaged over 0.2 s of delay, and its floor is the level that a tenth of the delays are below.
 - Time is the length of the estimate.
 
-The files of Ascension Island are in folder `A1` of CD 2, those of Bermuda in `B1` of CD 4, those of Heard Island and Kerguelen Island in `H` and `K` of CD 4, and those of Christmas Island in `X` of CD 6.
+The files of Ascension Island are in folder `A1` of CD 2, those of Heard Island and Kerguelen Island in `H` and `K` of CD 4, and those of Christmas Island in `X` of CD 6.
 
-The table is the result of a run of the script on all 445 channels of the 165 recordings that the description marks with a sequence.  A channel is in the table when its peak is 10 dB or more and the profiles of the two halves of its estimate agree, with a correlation of 0.7 or more.  69 channels of 37 recordings pass.  On the other channels the estimate fails this test, or `est` does not find the start of the signal and stops with an error.  No channel passes at Cape Town, Goa, Mawson, Tasmania, New Zealand, the Krylov Seamount and the west coast of the United States, and one passes at Bermuda.
+The table is the result of a run of the script on all 445 channels of the 165 recordings that the description marks with a sequence.  A channel is in the table when its peak is 10 dB or more and the profiles of the two halves of its estimate agree, with a correlation of 0.7 or more.  69 channels of 37 recordings pass, and the table has 68 of them.  On the other channels the estimate fails this test, or `est` does not find the start of the signal and stops with an error.  No channel passes at Cape Town, Goa, Mawson, Tasmania, New Zealand, the Krylov Seamount and the west coast of the United States.  One channel passes at Bermuda, 16185 km from the source, channel 7 of `B0262348.SAM`, but the table does not count it: its profile is one hump about 20 s wide with no single arrival, and it is still falling at both ends of the 31 s of the estimate, so its 10 dB is not a height above a floor.
 
 ## Layout
 
