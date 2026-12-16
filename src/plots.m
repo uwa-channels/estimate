@@ -28,7 +28,9 @@ function figs = plots(h_hat, phase, params, meta, subplots)
 %    meta           - Struct with estimation metadata (K_1, K_2, Fs, nsd,
 %                     nst, fc, element_spacing, vertical, optim, mu or
 %                     lambda, Kf_1, Kf_2, delay_tracking, codename,
-%                     and optionally nslr).
+%                     and optionally nslr and prediction_error, the
+%                     signal prediction error in dB, which the summary
+%                     figure then shows with the parameters).
 %    subplots       - Logical, create standalone figures (default false).
 %
 % Outputs:
@@ -62,6 +64,8 @@ function figs = plots(h_hat, phase, params, meta, subplots)
 %                     from white to dark blue.
 %   - Dec. 12, 2026: Limit the Doppler axis to the Doppler band of the
 %                     estimate when that band is narrower than 10 Hz.
+%   - Dec. 13, 2026: Show meta.prediction_error with the estimation
+%                     parameters when the field is there.
 
 %% Font settings, applied to each figure rather than to the session
 fig_opts = {'DefaultAxesFontName', 'SansSerif', 'DefaultTextFontName', 'SansSerif'};
@@ -350,6 +354,10 @@ est_params = { ...
   time_str, ...
   sprintf('%s, $K_{f_1} = %s$, $K_{f_2} = %s$', ...
   step_str, ltxnum(meta.Kf_1), ltxnum(meta.Kf_2))};
+if isfield(meta, 'prediction_error')
+  est_params{end+1} = strrep(sprintf('Signal prediction error: $%.2f$ dB', ...
+    meta.prediction_error), '-', '\mathord{-}');
+end
 
 text(ax, 0, 0.85, data_params, "Units", "normalized", ...
   "Interpreter", "latex", "VerticalAlignment", "top", "FontSize", 10)

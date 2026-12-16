@@ -147,6 +147,7 @@ The estimator produces two structs that are saved alongside the channel data:
 | `Kf_1`, `Kf_2` | PLL loop filter coefficients |
 | `nslr` | Delay tracking rate (when `delay_tracking == true`) |
 | `codename` | Short identifier for the channel |
+| `prediction_error` | Optional signal prediction error [dB]; `plots` shows it with the estimation parameters |
 
 The `.mat` file contains `h_hat`, either `theta_hat` or `phi_hat` (depending on the tracking mode), `params`, `meta`, and `version`.
 

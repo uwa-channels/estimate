@@ -547,6 +547,7 @@ classdef testEst < matlab.unittest.TestCase
       meta.element_spacing = 0.075;
       meta.vertical = true;
       meta.limit = -30;
+      meta.prediction_error = -20;
 
       figs = plots(h_hat, phi_hat, channel_params, meta, true);
       testCase.addTeardown(@() close(findobj('Type', 'figure')));
