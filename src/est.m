@@ -130,6 +130,10 @@ function [h_hat_store, theta_hat_store, error] = est(data, params)
 %                    M*nsd^2 times fewer operations.  The estimate is the
 %                    same but for rounding.
 %   - Dec. 13, 2026: Added the alternative method as optimizer 4.
+%   - Dec. 15, 2026: The prediction, and the update of LMS, use only the taps
+%                    of the phase that has the symbols, as RLS does since
+%                    Dec. 10: nsd times fewer operations, the same estimate
+%                    but for rounding.
 %
 
 %% Check inputs
@@ -300,13 +304,17 @@ for n = K_2*nsd : length(d_all) - K_1*nsd
 
   window = -K_2*nsd + (K*nsd:-1:1) + n;
   x = d_all(window);
+  % The input is zero between the symbols: only the taps of phase j have
+  % symbols, so the prediction and the updates use those taps alone.
+  j = mod(n-1, nsd) + 1;
+  taps = j:nsd:L;
 
   if ~delay_tracking   % Without delay tracking
-    v_hat = h_hat' * x;
+    v_hat = h_hat(taps, :)' * x(taps);
     v_tilde = v(n, :).' .* exp(-1j * theta_hat(:, n));
     err = v_tilde - v_hat;
   else                        % With delay tracking
-    v_hat = h_hat' * x;
+    v_hat = h_hat(taps, :)' * x(taps);
     tn = n*Ts - theta_hat(:, n) ./ (2 * pi * fc);
     idx = floor(tn / Tr);
     alpha = tn/Tr - idx;
@@ -318,10 +326,8 @@ for n = K_2*nsd : length(d_all) - K_1*nsd
 
   % Adaptation
   if optim == 1
-    h_hat = h_hat + update_lms(x, err, mu);
+    h_hat(taps, :) = h_hat(taps, :) + update_lms(x(taps), err, mu);
   elseif optim == 2
-    j = mod(n-1, nsd) + 1;    % Phase of the taps that have the symbols of x
-    taps = j:nsd:L;
     [W, P{j}] = update_rls(x(taps), err, lambda, nsd, P{j});
     h_hat(taps, :) = h_hat(taps, :) + W;
   elseif optim == 3
