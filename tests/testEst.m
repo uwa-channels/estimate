@@ -48,8 +48,10 @@ classdef testEst < matlab.unittest.TestCase
   %                        not on the path.
   %   testRejectsInvalidInputs, testPlots.
   %
-  % Only LMS (optim 1) and RLS (optim 2) are tested.  The PLL gains are
-  % Kf_1 = 1e-3, Kf_2 = Kf_1/10, i.e. w_nT = 0.01 and zeta = 0.05.
+  % LMS (optim 1), RLS (optim 2) and the alternative method (optim 4) are
+  % tested, the last in testRecoversPaths and testPairsPhaseWithSnapshots.
+  % The PLL gains are Kf_1 = 1e-3, Kf_2 = Kf_1/10, i.e. w_nT = 0.01 and
+  % zeta = 0.05.
   %
   % sync_length is 64 symbols.  est synchronizes with a coherent correlation
   % that does not compensate Doppler, so over 255 symbols at |a| = 1e-3 the
@@ -93,6 +95,8 @@ classdef testEst < matlab.unittest.TestCase
   %                     the reference path is 1.5 taps and no longer 1: LMS
   %                     on a closing channel puts that path 0.9 to 1.2 taps
   %                     early, for BPSK and QPSK alike.
+  %   - Dec. 13, 2026: testRecoversPaths and testPairsPhaseWithSnapshots
+  %                     also run with the alternative method, optim 4.
 
   properties (Constant)
     Fs = 48e3;                          % Passband sampling rate [Hz]
@@ -113,7 +117,7 @@ classdef testEst < matlab.unittest.TestCase
   end
 
   properties (TestParameter)
-    algorithm = struct('LMS', 1, 'RLS', 2);
+    algorithm = struct('LMS', 1, 'RLS', 2, 'alternative', 4);
     doppler = struct('static', 0, 'receding', 1e-3, 'closing', -1e-3);
     drift = struct('receding', 5e-4, 'closing', -5e-4);
     tracking = struct('delay_tracking', true, 'phase_only', false);
@@ -508,7 +512,7 @@ classdef testEst < matlab.unittest.TestCase
       [data, params] = simulate(testCase, 1, 0);
 
       bad = params;
-      bad.optim = 4;
+      bad.optim = 5;
       testCase.verifyError(@() est(data, bad), ?MException);
 
       bad = params;

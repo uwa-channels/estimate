@@ -32,9 +32,10 @@ function [h_hat_store, theta_hat_store, error] = est(data, params)
 %      .delay_tracking   - true to track the delay drift as well as the phase.
 %      .nslr             - Interpolation oversampling, Tr = Ts / nslr
 %                          (used when delay_tracking is true).
-%      .optim            - Adaptive algorithm: 1 LMS, 2 RLS, 3 SFTF.
+%      .optim            - Adaptive algorithm: 1 LMS, 2 RLS, 3 SFTF,
+%                          4 the alternative method (below).
 %      .mu               - LMS step size (optim 1).
-%      .lambda           - Forgetting factor (optim 2 and 3).
+%      .lambda           - Forgetting factor (optim 2, 3 and 4).
 %      .regularization   - Initial regularization (optim 2 and 3).
 %      .conversion       - Initial conversion factor (optim 3).
 %      .Kf_1, .Kf_2      - Proportional and integral PLL gains.
@@ -44,8 +45,9 @@ function [h_hat_store, theta_hat_store, error] = est(data, params)
 %                          ((K_1+K_2)*nsd-by-M-by-num_snapshots).  The delay
 %                          axis is sampled at R*nsd and the time axis at
 %                          R*nst.  The initial convergence period (20*K
-%                          symbols for LMS, 2*K for RLS and SFTF, with
-%                          K = K_1+K_2) is discarded.  H_HAT is normalized
+%                          symbols for LMS, 2*K for RLS and SFTF, and
+%                          K + 5/(1-lambda) for the alternative method,
+%                          with K = K_1+K_2) is discarded.  H_HAT is normalized
 %                          so that its energy over the taps and the M
 %                          receivers, averaged over time, is M/nsd: a
 %                          unit-power signal in the band of the estimate,
@@ -67,6 +69,31 @@ function [h_hat_store, theta_hat_store, error] = est(data, params)
 %                          as theta_hat otherwise.
 %    error               - A priori estimation error (num_samples-by-M),
 %                          including the convergence period.
+%
+% The alternative method (optim 4) has one update for each symbol d(n).
+% The response to that symbol fills the K*nsd received samples around it,
+% the vector v[n].  The method subtracts from the aligned v[n] what the
+% other symbols put there according to the present estimate, and averages
+% what is left, times conj(d(n)), into the estimate with the weight
+% 1 - lambda:
+%
+%    v_0   = v[n] - sum over m ~= 0 of h_m*d(n-m)
+%    d_hat = h_0'*v_0 / (h_0'*h_0)
+%    e     = d(n) - d_hat
+%    psi   = imag(h_0'*v[n] / (h_0'*h_0) * conj(e))
+%    theta[n+1] = theta[n] + Kf_1*psi + Kf_2*(sum of psi)
+%    h_0   = lambda*h_0 + (1 - lambda)*v_0*conj(d(n))
+%
+% h_m is h_0 moved by m symbols.  EST aligns each sample of v[n] with its
+% own phase, as it does for the other algorithms: without delay tracking
+% it removes that phase, and with delay tracking it also reads the sample
+% at t - phase/(2*pi*fc), which resamples v[n].  The phase of a sample is
+% the tracked one up to the symbol d(n), and after it that phase extended
+% at the frequency of the loop.  The phase detector psi has a gain of 1
+% for each receiver and one update for each symbol; that of the other
+% algorithms has a gain near 1/M and nsd updates.  ERROR holds the error
+% of the newest nsd samples of each update, which no earlier update has
+% used.
 %
 % Example:
 %    See examples/estimate.m.
@@ -102,6 +129,7 @@ function [h_hat_store, theta_hat_store, error] = est(data, params)
 %                    input is zero between the symbols.  The update has
 %                    M*nsd^2 times fewer operations.  The estimate is the
 %                    same but for rounding.
+%   - Dec. 13, 2026: Added the alternative method as optimizer 4.
 %
 
 %% Check inputs
@@ -165,6 +193,9 @@ elseif optim == 3                 % SFTF
   xifinv = lambda/inv_delta * ones(1,M); % forward prediction energy
   xib = inv_delta/lambda^(L+1) * ones(1,M); % backward prediction energy
   k = [1.5 2.5 1]; % gains for convex combinations
+elseif optim == 4                 % Alternative method
+  lambda = params.lambda;
+  P = 2^nextpow2(2*L - 1);          % Length of its FFTs
 end
 
 Kf_1 = params.Kf_1;     % PLL coefficients 1
@@ -224,6 +255,47 @@ for n = K_2*nsd : length(d_all) - K_1*nsd
     h_hat_store(:, :, count) = h_hat;
     snap_n(count) = n;
     count = count + 1;
+  end
+
+  if optim == 4
+    % One update for each symbol.  d_all(n) is a symbol when n - 1 is a
+    % multiple of nsd.  The update needs the L - 1 samples of d_all before
+    % and after, and its last sample is not after the last one of this loop.
+    theta_hat(:, n+1) = theta_hat(:, n);
+    if mod(n-1, nsd) == 0 && n >= L && n + K_2*nsd - 1 <= length(d_all) - K_1*nsd
+      % v[n]: the L samples that hold the response to d_all(n).  Each
+      % sample is aligned with its own phase, as the other algorithms align
+      % theirs: the tracked phase up to this symbol, and after it that
+      % phase extended at the frequency of the loop, Kf_2 * sum_psi for
+      % each symbol.
+      t = n - K_1*nsd + (0:L-1).';
+      phase = theta_hat(:, min(t, n)).' + max(t - n, 0) .* (Kf_2 / nsd * sum_psi.');
+      if ~delay_tracking
+        y = v(t, :);
+      else
+        tn = t*Ts - phase ./ (2 * pi * fc);
+        idx = floor(tn / Tr);
+        alpha = tn/Tr - idx;
+        y = (1 - alpha) .* v(idx + col_offset.') + alpha .* v(idx + 1 + col_offset.');
+      end
+      y = y .* exp(-1j * phase);
+      % What all the symbols put on these samples: the convolution of h_0
+      % with d_all, where every tap has its symbol.  h_hat is conj(h_0).
+      % The FFT has L*log(L) operations for each receiver; the sum has L*K.
+      h_0 = conj(h_hat);
+      s = ifft(fft(h_0, P, 1) .* fft(d_all(n-L+1:n+L-1), P), [], 1);
+      s = s(L:2*L-1, :);
+      error(n-K_2*nsd+(1:nsd), :) = y(L-nsd+1:L, :) - s(L-nsd+1:L, :);
+      v_0 = y - s + h_0 * d_all(n);
+      energy = max(sum(abs(h_0).^2, 1), realmin);   % h_0 is zero at the start
+      d_hat = sum(conj(h_0) .* v_0, 1) ./ energy;
+      e = d_all(n) - d_hat;
+      psi = imag(sum(conj(h_0) .* y, 1) ./ energy .* conj(e)).';
+      sum_psi = sum_psi + psi;
+      theta_hat(:, n+1) = theta_hat(:, n) + Kf_1 .* psi + Kf_2 .* sum_psi;
+      h_hat = conj(lambda * h_0 + (1 - lambda) * v_0 * conj(d_all(n)));
+    end
+    continue
   end
 
   window = -K_2*nsd + (K*nsd:-1:1) + n;
@@ -293,6 +365,10 @@ end
 h_hat_store = conj(h_hat_store);
 if optim == 1
   first = ceil(20*K*nst);   % LMS converges after 20 * K
+elseif optim == 4
+  % The estimate starts L samples late and nears the response as
+  % 1 - lambda^n: five time constants
+  first = ceil((K + 5/(1-lambda))*nst);
 else
   first = ceil(2*K*nst);    % RLS and SFTF converge sooner
 end
@@ -362,6 +438,12 @@ elseif params.optim == 3
   assert(all(isfield(params, {'lambda', 'regularization', 'conversion'})), ...
     'Optimizer 3 does not have all required parameters.');
   convergence_period = 2 * (params.K_1 + params.K_2) * params.nsd;
+elseif params.optim == 4
+  assert(all(isfield(params, {'lambda'})), ...
+    'Optimizer 4 does not have all required parameters.');
+  validateattributes(params.lambda, 'numeric', {'scalar', 'positive', '<', 1}, ...
+    '', 'params.lambda (forgetting factor of the alternative method)');
+  convergence_period = (params.K_1 + params.K_2 + 5 / (1 - params.lambda)) * params.nsd;
 else
   error('Invalid optimizer option.');
 end
@@ -411,7 +493,7 @@ elseif params.optim == 3
     '', 'params.lambda (SFTF regularization factor)');
   validateattributes(params.conversion, 'numeric', {'scalar', 'positive', 'finite'}, ...
     '', 'params.lambda (SFTF conversion factor)');
-else
+elseif params.optim ~= 4
   error('Invalid params.optim.')
 end
 validateattributes(params.Kf_1, 'numeric', {'scalar', 'finite'}, ...

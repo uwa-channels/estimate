@@ -104,13 +104,13 @@ addpath('src', 'tests');
 results = runtests('tests')
 ```
 
-The tests send a known BPSK sequence through a known multipath channel with LMS and RLS, with and without Doppler, and check that `h_hat` matches the impulse response that channel must produce.  They also check the PLL phase and delay drift, the output sizes, the normalization of `h_hat`, and the input checks.  The noise tests mix white Gaussian and alpha-stable noise with known coefficients and check that the fits recover the statistics of that noise; they also check the statistics, the losses and the gradients of the two fits against their definitions and against finite differences, the scaling of the models, and the input checks.  Three tests replay the estimated channel with `replay` from [uwa-channels/matlab](https://github.com/uwa-channels/matlab).  One checks the power of the output.  Two compare the replay of a probe with the output of the true channel: at a steady speed, and at speeds that grow, fall and sway at 3 m/s², with and without delay tracking.  With a speed that changes, the comparison fails when the phase is not aligned with `h_hat`.  One more test generates noise from the fitted models with `noisegen` from that toolbox.  These tests are skipped when the two functions are not on the path.  CI runs them on R2021a and on the latest MATLAB release.
+The tests send a known BPSK sequence through a known multipath channel with LMS, RLS and the alternative method, with and without Doppler, and check that `h_hat` matches the impulse response that channel must produce.  They also check the PLL phase and delay drift, the output sizes, the normalization of `h_hat`, and the input checks.  The noise tests mix white Gaussian and alpha-stable noise with known coefficients and check that the fits recover the statistics of that noise; they also check the statistics, the losses and the gradients of the two fits against their definitions and against finite differences, the scaling of the models, and the input checks.  Three tests replay the estimated channel with `replay` from [uwa-channels/matlab](https://github.com/uwa-channels/matlab).  One checks the power of the output.  Two compare the replay of a probe with the output of the true channel: at a steady speed, and at speeds that grow, fall and sway at 3 m/s², with and without delay tracking.  With a speed that changes, the comparison fails when the phase is not aligned with `h_hat`.  One more test generates noise from the fitted models with `noisegen` from that toolbox.  These tests are skipped when the two functions are not on the path.  CI runs them on R2021a and on the latest MATLAB release.
 
 ## Functions
 
 | Function | Description |
 |----------|-------------|
-| `src/est.m` | Adaptive channel estimation with LMS, RLS, or SFTF, and optional delay tracking via a second-order PLL. |
+| `src/est.m` | Adaptive channel estimation with LMS, RLS, SFTF, or the alternative method, which has one update for each symbol, and optional delay tracking via a second-order PLL. |
 | `src/plots.m` | Visualization of the estimated channel: time-varying IR, Doppler-delay scattering function, delay-angle (broadband beamforming), multipath intensity profile, PLL phase, and estimation parameters. |
 | `src/fit_noise.m` | Mixing coefficients of the Gaussian noise model, from a noise recording. |
 | `src/fit_impulsive_noise.m` | Mixing coefficients of the impulsive (symmetric alpha-stable) noise model, from a noise recording. |
@@ -141,9 +141,9 @@ The estimator produces two structs that are saved alongside the channel data:
 | `vertical` | `true` if vertical array |
 | `delay_tracking` | `true` if delay tracking is enabled |
 | `limit` | Lower dB limit for plotting |
-| `optim` | Optimizer (1: LMS, 2: RLS, 3: SFTF) |
+| `optim` | Optimizer (1: LMS, 2: RLS, 3: SFTF, 4: alternative method) |
 | `mu` | LMS step size (when `optim == 1`) |
-| `lambda` | Forgetting factor (when `optim == 2` or `3`) |
+| `lambda` | Forgetting factor (when `optim == 2`, `3` or `4`) |
 | `Kf_1`, `Kf_2` | PLL loop filter coefficients |
 | `nslr` | Delay tracking rate (when `delay_tracking == true`) |
 | `codename` | Short identifier for the channel |
