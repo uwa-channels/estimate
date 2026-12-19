@@ -42,7 +42,7 @@ function figs = plots(h_hat, phase, params, meta, subplots)
 %
 % Other m-files required: None.
 % Subfunctions: ltxnum
-% Toolbox required: Signal Processing Toolbox (for xcorr).
+% Toolbox required: Signal Processing Toolbox (for xcorr and hann).
 % MAT-files required: None.
 %
 % See also: est.m, examples/estimate.m
@@ -66,6 +66,9 @@ function figs = plots(h_hat, phase, params, meta, subplots)
 %                     estimate when that band is narrower than 10 Hz.
 %   - Dec. 13, 2026: Show meta.prediction_error with the estimation
 %                     parameters when the field is there.
+%   - Dec. 19, 2026: Taper each tap with a Hann window before the Doppler
+%                     spectrum, so that the sidelobes of strong taps do not
+%                     spread over the Doppler axis.
 
 %% Font settings, applied to each figure rather than to the session
 fig_opts = {'DefaultAxesFontName', 'SansSerif', 'DefaultTextFontName', 'SansSerif'};
@@ -164,14 +167,17 @@ if subplots
 end
 
 %% Subplot 2, Doppler-delay (scattering function)
-% Blackman-Tukey estimator: S(τ,ν) = FFT{ R_h(τ, Δt) }
+% Periodogram of each tap after a Hann taper in time, S(τ,ν) = |FFT{ w h(τ,·) }|^2,
+% computed as the FFT of the autocorrelation.  Without the taper, the sidelobes
+% of the strong taps spread over the Doppler axis.
 set(0, 'currentfigure', figs.main);
 ax = subplot(232);
 N_time = size(h_hat_mid, 2);
 nfft = 2^(nextpow2(2*N_time - 1) + 1);
+taper = hann(N_time).';
 doppler_spectrum = zeros(size(h_hat_mid, 1), nfft);
 for ii = 1:size(h_hat_mid, 1)
-  rr = xcorr(h_hat_mid(ii, :));
+  rr = xcorr(h_hat_mid(ii, :) .* taper);
   doppler_spectrum(ii, :) = abs(fftshift(fft(rr, nfft)));
 end
 delay_doppler = doppler_spectrum / max(doppler_spectrum, [], 'all');
